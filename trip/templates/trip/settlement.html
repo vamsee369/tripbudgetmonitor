@@ -331,6 +331,18 @@
 
 <div class="page">
 
+  {% if messages %}
+  <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;">
+    {% for m in messages %}
+    <div style="padding:11px 14px;border-radius:12px;font-size:.88rem;font-weight:600;
+                {% if m.tags == 'error' %}background:rgba(239,68,68,.12);color:#ef4444;border:1px solid rgba(239,68,68,.35);
+                {% else %}background:rgba(34,197,94,.12);color:#16a34a;border:1px solid rgba(34,197,94,.35);{% endif %}">
+      {{ m }}
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <!-- Hero -->
   <div class="hero-card">
     <span class="hero-emoji">💳</span>
@@ -613,6 +625,16 @@ function toggleSplit(id) {
     if (e.persisted) loader.style.display = 'none';
   });
 })();
+</script>
+<script>
+// Stop double-clicks on "Mark Paid" / "Undo" from submitting twice.
+document.addEventListener('submit', function (e) {
+  var f = e.target;
+  if (f.dataset.sent) { e.preventDefault(); return; }
+  f.dataset.sent = '1';
+  var b = f.querySelector('button[type=submit]');
+  if (b) setTimeout(function () { b.disabled = true; b.style.opacity = '.6'; }, 0);
+});
 </script>
 </body>
 </html>

@@ -14,8 +14,14 @@ from io import BytesIO
 from django.db import models as db_models
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
+from django.contrib import messages
+from django.db import transaction
 
 from .models import Trip, Expense, SplitBill, SplitEntry, SettlementPayment, TripCollaborator, TripChecklist, MemoryLink
+from .settlement_utils import (
+    SplitError, to_decimal, canonical_name, build_split_entries,
+    compute_balances, connections, simplify, validate_payment,
+)
 
 import pytesseract
 import platform as _platform
@@ -776,15 +782,26 @@ def edit_trip(request, trip_id):
         participants.append("")
 
     if request.method == "POST":
+        old_names = trip.get_participants()          # same order the form was rendered in
+        new_fields = [request.POST.get(f"friend{i}", "") for i in range(1, 16)]
+
         trip.name        = request.POST.get("trip_name")
         trip.destination = request.POST.get("destination")
         trip.start_date  = request.POST.get("start_date")
         trip.end_date    = request.POST.get("end_date")
         trip.budget      = request.POST.get("budget")
-        trip.participants = json.dumps([
-            request.POST.get(f"friend{i}", "") for i in range(1, 16)
-        ])
-        trip.save()
+        trip.participants = json.dumps(new_fields)
+        with transaction.atomic():
+            trip.save()
+            # A renamed participant must keep their splits / payments / expenses.
+            for i, old in enumerate(old_names):
+                new = new_fields[i].strip() if i < len(new_fields) else ""
+                if new and new != old:
+                    SplitBill.objects.filter(trip=trip, paid_by=old).update(paid_by=new)
+                    SplitEntry.objects.filter(split__trip=trip, person=old).update(person=new)
+                    SettlementPayment.objects.filter(trip=trip, from_person=old).update(from_person=new)
+                    SettlementPayment.objects.filter(trip=trip, to_person=old).update(to_person=new)
+                    Expense.objects.filter(trip=trip, paid_by=old).update(paid_by=new)
         return redirect("trip_history")
 
     return render(request, "trip/edit_trip.html", {
@@ -1043,53 +1060,53 @@ def split_bill(request, trip_id):
     participants = trip.get_participants()
     past_splits  = SplitBill.objects.filter(trip=trip).prefetch_related("entries").order_by("-created_at")
 
+    def _error(msg):
+        return render(request, "trip/split_bill.html", {
+            "trip": trip, "participants": participants,
+            "past_splits": past_splits, "error": msg,
+        })
+
     if request.method == "POST":
-        title        = request.POST.get("title", "").strip()
-        total_amount = request.POST.get("total_amount", "").strip()
-        paid_by      = request.POST.get("paid_by", "").strip()
-        split_type   = request.POST.get("split_type", "equal")
-        people       = request.POST.getlist("people")
+        title      = request.POST.get("title", "").strip()
+        split_type = request.POST.get("split_type", "equal")
+        raw_people = request.POST.getlist("people")
 
-        if not title or not total_amount or not paid_by or not people:
-            return render(request, "trip/split_bill.html", {
-                "trip": trip, "participants": participants,
-                "past_splits": past_splits,
-                "error": "Fill in all required fields and select at least one person.",
-            })
+        if not title or not request.POST.get("total_amount", "").strip() \
+                or not request.POST.get("paid_by", "").strip() or not raw_people:
+            return _error("Fill in all required fields and select at least one person.")
 
-        total        = Decimal(total_amount)
-        entries_data = []
+        try:
+            total = to_decimal(request.POST.get("total_amount"), "Total amount")
 
-        if split_type == "equal":
-            per_person = round(total / len(people), 2)
-            for p in people:
-                entries_data.append((p, per_person, None, None))
+            # Names must match real trip participants (trim / case-insensitive).
+            paid_by = canonical_name(request.POST.get("paid_by"), participants)
+            if paid_by is None:
+                raise SplitError("The person who paid is not a participant of this trip.")
+            people, extras = [], {}
+            for raw in raw_people:
+                name = canonical_name(raw, participants)
+                if name is None:
+                    raise SplitError(f"'{raw}' is not a participant of this trip.")
+                people.append(name)
+                for prefix in ("pct_", "exact_", "shares_"):
+                    val = request.POST.get(f"{prefix}{raw}")
+                    if val not in (None, ""):
+                        extras[name] = val
 
-        elif split_type == "percentage":
-            for p in people:
-                pct = Decimal(request.POST.get(f"pct_{p}", "0") or "0")
-                entries_data.append((p, round(total * pct / 100, 2), pct, None))
+            entries = build_split_entries(split_type, total, people, paid_by, extras)
+        except SplitError as exc:
+            return _error(str(exc))
 
-        elif split_type == "exact":
-            for p in people:
-                amt = Decimal(request.POST.get(f"exact_{p}", "0") or "0")
-                entries_data.append((p, amt, None, None))
-
-        elif split_type == "shares":
-            share_values = {p: int(request.POST.get(f"shares_{p}", "1") or "1") for p in people}
-            total_shares = sum(share_values.values())
-            for p in people:
-                entries_data.append((p, round(total * share_values[p] / total_shares, 2), None, share_values[p]))
-
-        split = SplitBill.objects.create(
-            trip=trip, title=title, total_amount=total,
-            paid_by=paid_by, split_type=split_type,
-        )
-        for person, amount_owed, pct, shares in entries_data:
-            SplitEntry.objects.create(
-                split=split, person=person,
-                amount_owed=amount_owed, percentage=pct, shares=shares,
+        with transaction.atomic():
+            split = SplitBill.objects.create(
+                trip=trip, title=title, total_amount=total.quantize(Decimal("0.01")),
+                paid_by=paid_by, split_type=split_type,
             )
+            SplitEntry.objects.bulk_create([
+                SplitEntry(split=split, person=person, amount_owed=amount,
+                           percentage=pct, shares=shares)
+                for person, amount, pct, shares in entries
+            ])
         return redirect("settlement", trip_id=trip.id)
 
     return render(request, "trip/split_bill.html", {
@@ -1099,47 +1116,21 @@ def split_bill(request, trip_id):
 
 # ── Settlement ────────────────────────────────────────────────────────────────
 
+def _trip_balances(trip):
+    splits   = SplitBill.objects.filter(trip=trip).prefetch_related("entries")
+    payments = SettlementPayment.objects.filter(trip=trip)
+    return splits, payments, compute_balances(splits, payments)
+
+
 @login_required
 def settlement(request, trip_id):
     trip = get_object_or_404(Trip, id=trip_id)
     if not user_can_view(trip, request.user):
         raise PermissionDenied("You don't have access to this trip.")
-    splits = SplitBill.objects.filter(trip=trip).prefetch_related("entries")
-
-    net = defaultdict(Decimal)
-    for split in splits:
-        payer = split.paid_by
-        for entry in split.entries.all():
-            if entry.person == payer:
-                continue
-            net[payer]        += entry.amount_owed
-            net[entry.person] -= entry.amount_owed
-
-    # ── Net out any payments that have already been recorded as paid ───────
-    # A payment from A to B means A (debtor) settled part of what they owed B.
-    payments = SettlementPayment.objects.filter(trip=trip)
-    for pay in payments:
-        net[pay.from_person] += pay.amount   # debtor's debt shrinks
-        net[pay.to_person]   -= pay.amount   # creditor's credit shrinks
-
-    creditors = [[v, k] for v, k in sorted([(v, k) for k, v in net.items() if v > 0], reverse=True)]
-    debtors   = [[v, k] for v, k in sorted([(abs(v), k) for k, v in net.items() if v < 0], reverse=True)]
-
-    transactions = []
-    ci = di = 0
-    while ci < len(creditors) and di < len(debtors):
-        credit_amt, creditor = creditors[ci]
-        debt_amt,   debtor   = debtors[di]
-        settled = min(credit_amt, debt_amt)
-        if settled > 0:
-            transactions.append({"from_person": debtor, "to_person": creditor, "amount": round(settled, 2)})
-        creditors[ci][0] -= settled
-        debtors[di][0]   -= settled
-        if creditors[ci][0] == 0: ci += 1
-        if debtors[di][0]   == 0: di += 1
+    splits, payments, net = _trip_balances(trip)
 
     return render(request, "trip/settlement.html", {
-        "trip": trip, "splits": splits, "net": dict(net), "transactions": transactions,
+        "trip": trip, "splits": splits, "net": net, "transactions": simplify(net, connections(splits, payments)),
         "payments": payments, "can_edit": user_can_edit(trip, request.user),
     })
 
@@ -1151,17 +1142,23 @@ def mark_settlement_paid(request, trip_id):
     if not user_can_edit(trip, request.user):
         raise PermissionDenied("You don't have edit access to this trip.")
     if request.method == "POST":
-        from_person = request.POST.get("from_person", "").strip()
-        to_person   = request.POST.get("to_person", "").strip()
-        amount      = request.POST.get("amount", "").strip()
-        if from_person and to_person and amount:
-            try:
+        try:
+            amount = to_decimal(request.POST.get("amount"), "Amount")
+            with transaction.atomic():
+                # Lock the trip row so two quick submits can't both pass validation.
+                Trip.objects.select_for_update().get(pk=trip.pk)
+                _, _, net = _trip_balances(trip)
+                from_person = canonical_name(request.POST.get("from_person"), net.keys())
+                to_person   = canonical_name(request.POST.get("to_person"), net.keys())
+                if not from_person or not to_person:
+                    raise SplitError("Unknown person in this payment.")
+                amount = validate_payment(net, from_person, to_person, amount)
                 SettlementPayment.objects.create(
-                    trip=trip, from_person=from_person,
-                    to_person=to_person, amount=Decimal(amount),
+                    trip=trip, from_person=from_person, to_person=to_person, amount=amount,
                 )
-            except Exception:
-                pass
+            messages.success(request, f"Recorded: {from_person} paid ₹{amount} to {to_person}.")
+        except SplitError as exc:
+            messages.error(request, str(exc))
     return redirect("settlement", trip_id=trip.id)
 
 

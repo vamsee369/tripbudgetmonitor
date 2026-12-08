@@ -1,7 +1,32 @@
+# Secrets and environment
 .env
+.env.*
+!.env.example
+
+# Databases and logs
 db.sqlite3
+*.sqlite3
+*.log
+
+# Django generated / uploaded files
 media/
 staticfiles/
+receipts/
+
+# Python
 __pycache__/
-*.pyc
+*.py[cod]
 venv/
+.venv/
+env/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors and OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
