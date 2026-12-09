@@ -369,6 +369,9 @@
 
   <!-- Form Card -->
   <div class="form-card">
+    {% if error %}
+    <div style="background:#fee2e2;color:#b91c1c;padding:10px 14px;border-radius:12px;font-size:.85rem;font-weight:600;margin-bottom:12px;">{{ error }}</div>
+    {% endif %}
     <form method="POST" style="display:flex;flex-direction:column;gap:16px;">
       {% csrf_token %}
 

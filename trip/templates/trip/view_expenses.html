@@ -571,7 +571,7 @@
          data-recurring="{% if exp.is_recurring %}yes{% else %}no{% endif %}"
          data-favorite="{% if exp.is_favorite %}yes{% else %}no{% endif %}"
          data-amount="{{ exp.amount }}"
-         data-date="{{ exp.created_at|date:'Y-m-d' }}"
+         data-date="{{ exp.expense_date|date:'Y-m-d' }}"
     >
       {% if exp.receipt %}
         <img class="receipt-thumb" src="{{ exp.receipt.url }}" alt="Receipt" onclick="openLightbox('{{ exp.receipt.url }}')"/>
@@ -613,7 +613,7 @@
         {% endif %}
         <div class="expense-timestamp">
           <i class="ti ti-clock" style="font-size:.75rem;"></i>
-          {{ exp.created_at|date:"d M Y, h:i A" }}
+          {{ exp.expense_date|date:"d M Y" }} · logged {{ exp.created_at|date:"h:i A" }}
         </div>
       </div>
     </div>

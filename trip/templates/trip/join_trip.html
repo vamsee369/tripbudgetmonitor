@@ -1,0 +1,99 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Join trip</title>
+  <link rel="manifest" href="{% static 'manifest.json' %}"/>
+  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
+  <meta name="theme-color" content="#6366f1"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#f0f4f8; --white:#fff; --surface:#f8f9ff; --border:#e5e7eb;
+      --accent:#6366f1; --accent-lt:#eef2ff; --accent-md:#c7d2fe;
+      --green:#10b981; --green-lt:#d1fae5; --red:#ef4444; --red-lt:#fee2e2;
+      --yellow:#f59e0b; --yellow-lt:#fef3c7; --orange:#f97316;
+      --text:#1f2937; --text-md:#374151; --muted:#6b7280; --muted-lt:#9ca3af;
+      --radius:20px; --radius-sm:12px; --shadow-sm:0 2px 8px rgba(0,0,0,.05);
+    }
+    body { font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+    .topbar { background:var(--white); border-bottom:1.5px solid var(--border); padding:14px 16px; position:sticky; top:0; z-index:100; display:flex; align-items:center; gap:12px; }
+    .topbar-brand { display:flex; align-items:center; gap:10px; flex:1; }
+    .bname { font-weight:700; font-size:.95rem; } .btag { font-size:.72rem; color:var(--muted); }
+    .back-link { display:flex; align-items:center; gap:4px; font-size:.82rem; font-weight:600; color:var(--accent); text-decoration:none; padding:8px 12px; border-radius:10px; background:var(--accent-lt); }
+    .page { max-width:640px; margin:0 auto; padding:20px 16px 60px; }
+    .hero-card { background:linear-gradient(135deg,var(--accent),#8b5cf6); border-radius:var(--radius); padding:22px 20px; display:flex; align-items:center; gap:14px; color:#fff; margin-bottom:18px; }
+    .hero-card h1 { font-size:1.2rem; margin-bottom:3px; } .hero-card p { font-size:.84rem; opacity:.92; }
+    .hero-emoji { font-size:2rem; }
+    .card { background:var(--white); border-radius:var(--radius); box-shadow:var(--shadow-sm); padding:20px; margin-bottom:16px; }
+    .card h2 { font-size:1rem; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+    .hint { font-size:.78rem; color:var(--muted); margin-bottom:14px; line-height:1.5; }
+    .msg { padding:11px 14px; border-radius:var(--radius-sm); font-size:.86rem; font-weight:600; margin-bottom:12px; }
+    .msg-success { background:var(--green-lt); color:#065f46; } .msg-error { background:var(--red-lt); color:#b91c1c; }
+    .msg-warning, .msg-info { background:var(--yellow-lt); color:#92400e; }
+    .btn-primary { background:var(--accent); color:#fff; border:none; padding:13px 18px; border-radius:var(--radius-sm); font-size:.92rem; font-weight:700; cursor:pointer; width:100%; }
+    .btn-primary:hover { background:#4f46e5; }
+    .btn-sm { background:var(--accent); color:#fff; border:none; padding:10px 14px; border-radius:10px; font-size:.8rem; font-weight:700; cursor:pointer; }
+    .bar { height:10px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .bar > span { display:block; height:100%; border-radius:99px; background:var(--green); }
+    .bar > span.caution { background:#eab308; } .bar > span.warning { background:var(--orange); } .bar > span.danger { background:var(--red); }
+    .pick { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 0; border-bottom:1px solid var(--border); }
+    .pick:last-of-type { border-bottom:none; } .pick b { font-size:.95rem; }
+    .btn-ghost { background:var(--accent-lt); color:var(--accent); border:none; padding:12px 18px; border-radius:var(--radius-sm); font-size:.88rem; font-weight:700; cursor:pointer; width:100%; margin-top:12px; }
+  </style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-brand">
+    <div style="font-size:1.5rem;">✈️</div>
+    <div><div class="bname">Trip Budget Monitor</div><div class="btag">Smart travel spending tracker</div></div>
+  </div>
+  <a href="/" class="back-link"><i class="ti ti-home" style="font-size:.85rem;"></i> Home</a>
+</div>
+<div class="page">
+  {% for m in messages %}<div class="msg msg-{{ m.tags }}">{{ m }}</div>{% endfor %}
+
+{% if invalid %}
+  <div class="card" style="text-align:center;">
+    <div style="font-size:2.2rem;">🔗</div>
+    <h2 style="justify-content:center;margin-top:8px;">This invite link isn't valid any more</h2>
+    <p class="hint">It may have expired or been revoked. Ask the trip owner for a new one.</p>
+  </div>
+{% else %}
+  <div class="hero-card">
+    <span class="hero-emoji">🎒</span>
+    <div>
+      <h1>You're invited to {{ trip.name }}</h1>
+      <p>{{ trip.destination }} · {{ trip.start_date|date:"d M" }} – {{ trip.end_date|date:"d M Y" }}<br>
+         from @{{ trip.created_by.username }} · {{ invite.get_permission_display|lower }}</p>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Who are you on this trip?</h2>
+    {% if free_members %}
+      <p class="hint">Choose your name so your share of the bills shows up as “you owe / you are owed”. Pick carefully - only the trip owner can change it afterwards.</p>
+      {% for m in free_members %}
+        <form method="POST" class="pick">
+          {% csrf_token %}
+          <input type="hidden" name="member_id" value="{{ m.id }}">
+          <b>{{ m.name }}</b>
+          <button type="submit" class="btn-sm">I'm {{ m.name }}</button>
+        </form>
+      {% endfor %}
+    {% else %}
+      <p class="hint">Every name on this trip has already been claimed. You can still open the trip without picking one.</p>
+    {% endif %}
+    <form method="POST">
+      {% csrf_token %}
+      <input type="hidden" name="member_id" value="none">
+      <button type="submit" class="btn-ghost">I'm not on the list - just open the trip</button>
+    </form>
+  </div>
+{% endif %}
+</div>
+</body>
+</html>

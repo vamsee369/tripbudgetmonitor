@@ -689,6 +689,88 @@
   </div>
   {% endif %}
 
+  <!-- ── Today: safe to spend + category budgets ─────────────── -->
+  {% with p=overview.plan %}
+  {% if p.status != 'no_budget' %}
+  <style>
+    .tbm-fill { height:100%; border-radius:99px; background:var(--green); transition:width .4s; }
+    .tbm-fill.caution { background:#eab308; } .tbm-fill.warning { background:#f97316; } .tbm-fill.danger { background:var(--red); }
+    .tbm-track { height:9px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .tbm-cat { padding:10px 0; border-bottom:1px solid var(--border); }
+    .tbm-cat:last-child { border-bottom:none; }
+    .tbm-cat-top { display:flex; justify-content:space-between; gap:8px; font-size:.84rem; margin-bottom:6px; }
+    .tbm-cat-top b { font-weight:700; color:var(--text-md); } .tbm-cat-top span { color:var(--muted); font-size:.78rem; white-space:nowrap; }
+    .tbm-over { color:var(--red); font-weight:700; font-size:.74rem; margin-top:4px; }
+  </style>
+  <div class="card" style="padding:18px 20px;">
+    <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+      <div>
+        <div style="font-size:.78rem;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;">
+          {% if p.status == 'upcoming' %}Daily plan{% elif p.status == 'ended' %}Trip finished{% else %}Safe to spend today{% endif %}
+        </div>
+        {% if p.status == 'upcoming' %}
+          <div style="font-size:1.9rem;font-weight:800;color:var(--accent);margin-top:2px;">₹{{ p.per_day|floatformat:0 }}<span style="font-size:.85rem;font-weight:600;color:var(--muted);"> / day</span></div>
+          <div style="font-size:.8rem;color:var(--muted);">across {{ p.days_total }} trip day{{ p.days_total|pluralize }} once you start</div>
+        {% elif p.status == 'ended' %}
+          {% if p.overall_remaining is not None %}
+            <div style="font-size:1.6rem;font-weight:800;margin-top:2px;color:{% if p.overall_remaining < 0 %}var(--red){% else %}var(--green){% endif %};">
+              {% if p.overall_remaining < 0 %}₹{{ p.overall_remaining|cut:'-'|floatformat:0 }} over budget{% else %}₹{{ p.overall_remaining|floatformat:0 }} left over{% endif %}
+            </div>
+          {% else %}
+            <div style="font-size:1.1rem;font-weight:700;margin-top:2px;">₹{{ p.spent_total|floatformat:0 }} spent in total</div>
+          {% endif %}
+        {% else %}
+          <div style="font-size:2.1rem;font-weight:800;margin-top:2px;color:{% if p.level == 'danger' %}var(--red){% else %}var(--accent){% endif %};">₹{{ p.safe_today|floatformat:0 }}</div>
+          <div style="font-size:.8rem;color:var(--muted);">
+            ₹{{ p.per_day|floatformat:0 }} a day · {{ p.days_left }} day{{ p.days_left|pluralize }} left{% if p.mode == 'limit' %} · your fixed limit{% endif %}
+          </div>
+        {% endif %}
+      </div>
+      {% if can_edit %}
+      <a href="{% url 'trip_budgets' trip.id %}" style="font-size:.78rem;font-weight:700;color:var(--accent);text-decoration:none;background:var(--accent-lt);padding:7px 11px;border-radius:10px;white-space:nowrap;">Set budgets</a>
+      {% endif %}
+    </div>
+
+    {% if p.status == 'ok' or p.status == 'over_today' or p.status == 'used_up' %}
+    <div style="margin-top:12px;">
+      <div class="tbm-track"><div class="tbm-fill {{ p.level }}" style="width:{{ p.today_pct }}%"></div></div>
+      <div style="display:flex;justify-content:space-between;font-size:.74rem;color:var(--muted);margin-top:5px;">
+        <span>₹{{ p.spent_today|floatformat:0 }} spent today</span><span>of ₹{{ p.per_day|floatformat:0 }}</span>
+      </div>
+      {% if p.status == 'over_today' %}
+        <div class="tbm-over">You're ₹{{ p.over_today_by|floatformat:0 }} over today's share - tomorrow's number will be a little smaller.</div>
+      {% elif p.status == 'used_up' %}
+        <div class="tbm-over">The budget is used up.</div>
+      {% endif %}
+    </div>
+    {% endif %}
+    {% if p.reserved_accommodation %}
+      <div style="font-size:.72rem;color:var(--muted);margin-top:8px;">₹{{ p.reserved_accommodation|floatformat:0 }} is set aside for Accommodation and kept out of this number.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  {% if overview.has_category_budgets %}
+  <div class="card" style="padding:18px 20px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <span style="font-size:.85rem;font-weight:700;color:var(--text-md);">Category budgets</span>
+      {% if can_edit %}<a href="{% url 'trip_budgets' trip.id %}" style="font-size:.76rem;font-weight:700;color:var(--accent);text-decoration:none;">Edit</a>{% endif %}
+    </div>
+    {% for c in overview.categories.bars %}
+    <div class="tbm-cat">
+      <div class="tbm-cat-top"><b>{{ c.category }}</b><span>₹{{ c.spent|floatformat:0 }} / ₹{{ c.budget|floatformat:0 }}</span></div>
+      <div class="tbm-track"><div class="tbm-fill {{ c.level }}" style="width:{{ c.bar_pct }}%"></div></div>
+      {% if c.over_by %}<div class="tbm-over">Over by ₹{{ c.over_by|floatformat:0 }}</div>
+      {% elif c.level == 'danger' or c.level == 'warning' %}<div class="tbm-over" style="color:#b45309;">{{ c.pct|floatformat:0 }}% used - ₹{{ c.remaining|floatformat:0 }} left</div>{% endif %}
+    </div>
+    {% endfor %}
+    {% if overview.categories.over_allocated %}
+      <div style="font-size:.74rem;color:#b45309;margin-top:8px;">These budgets add up to ₹{{ overview.categories.budgeted_total|floatformat:0 }}, more than the trip budget of ₹{{ trip.budget|floatformat:0 }}.</div>
+    {% endif %}
+  </div>
+  {% endif %}
+
   <!-- ── Quick Actions ─────────────────────────────────────── -->
   <div class="actions-row">
     {% if can_edit %}
@@ -707,6 +789,14 @@
     <a href="{% url 'settlement' trip.id %}" class="action-btn">
       <i class="ti ti-cash"></i> Settlement
     </a>
+    <a href="{% url 'my_balance' trip.id %}" class="action-btn">
+      <i class="ti ti-user-dollar"></i> My Balance{% if my_member %}<span style="font-size:.65rem;opacity:.7;"> · {{ my_member.name }}</span>{% endif %}
+    </a>
+    {% if can_edit %}
+    <a href="{% url 'trip_budgets' trip.id %}" class="action-btn">
+      <i class="ti ti-target"></i> Budgets
+    </a>
+    {% endif %}
     {% if can_edit %}
     <a href="{% url 'edit_trip' trip.id %}" class="action-btn">
       <i class="ti ti-edit"></i> Edit Trip
@@ -860,7 +950,7 @@
         <div class="exp-title">{{ exp.title }}</div>
         <div class="exp-meta">
           <span class="meta-pill">{{ exp.category }}</span>
-          <span style="color:var(--muted-lt);font-size:.71rem;margin-left:4px;">{{ exp.paid_by }} · {{ exp.created_at|date:"d M" }}</span>
+          <span style="color:var(--muted-lt);font-size:.71rem;margin-left:4px;">{{ exp.paid_by }} · {{ exp.expense_date|date:"d M" }}</span>
         </div>
       </div>
       <div class="exp-amount">₹{{ exp.amount }}</div>

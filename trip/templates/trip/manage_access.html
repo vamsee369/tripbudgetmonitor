@@ -138,6 +138,33 @@
     .empty-state {
       text-align: center; padding: 20px; color: var(--muted); font-size: .85rem;
     }
+
+    .hint { font-size: .78rem; color: var(--muted); margin: -6px 0 14px; line-height: 1.45; }
+    .msg { padding: 11px 14px; border-radius: var(--radius-sm); font-size: .86rem; font-weight: 600; margin-bottom: 12px; }
+    .msg-success { background: var(--green-lt); color: #065f46; }
+    .msg-error   { background: var(--red-lt); color: #b91c1c; }
+    .msg-warning, .msg-info { background: var(--yellow-lt); color: #92400e; }
+
+    .member-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .member-row:last-child { border-bottom: none; }
+    .member-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .member-name { font-weight: 700; font-size: .92rem; }
+    .pill { font-size: .72rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; }
+    .pill-linked { background: var(--green-lt); color: #065f46; }
+    .pill-free   { background: var(--accent-lt); color: var(--accent); }
+    .link-form { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .link-form input { flex: 1 1 150px; padding: 10px 12px; border: 1.5px solid var(--border);
+      border-radius: 10px; font-size: .85rem; background: var(--surface); min-width: 0; }
+    .link-form select { padding: 10px 8px; border: 1.5px solid var(--border); border-radius: 10px;
+      font-size: .8rem; background: var(--surface); }
+    .btn-sm { background: var(--accent); color: #fff; border: none; padding: 10px 14px;
+      border-radius: 10px; font-size: .8rem; font-weight: 700; cursor: pointer; }
+    .btn-sm.ghost { background: var(--accent-lt); color: var(--accent); }
+    .invite-url { width: 100%; padding: 10px 12px; border: 1.5px dashed var(--accent-md); border-radius: 10px;
+      font-size: .78rem; background: var(--accent-lt); color: var(--text-md); margin: 8px 0; }
+    .invite-meta { font-size: .74rem; color: var(--muted); }
+    .invite-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
+    .invite-row:last-child { border-bottom: none; }
   </style>
 </head>
 <body>
@@ -168,6 +195,9 @@
   {% if error %}
     <div class="error-box">{{ error }}</div>
   {% endif %}
+  {% for m in messages %}
+    <div class="msg msg-{{ m.tags }}">{{ m }}</div>
+  {% endfor %}
 
   <div class="card">
     <h2>➕ Add someone</h2>
@@ -175,8 +205,8 @@
       {% csrf_token %}
       <input type="hidden" name="action" value="add">
       <div class="field-group">
-        <label>Username</label>
-        <input type="text" name="username" placeholder="Their exact username" required>
+        <label>Username or email</label>
+        <input type="text" name="username" placeholder="Their username, or the email on their account" required>
       </div>
       <div class="field-group">
         <label>Permission</label>
@@ -213,6 +243,110 @@
     {% endif %}
   </div>
 
+  <div class="card">
+    <h2>🧾 Who is who?</h2>
+    <p class="hint">
+      Link each name on the trip to a real account. Linked people get their own
+      “you owe / you are owed” page. Linking also gives them access to the trip.
+    </p>
+    {% for m in members %}
+      <div class="member-row">
+        <div class="member-top">
+          <div>
+            <div class="member-name">{{ m.name }}</div>
+            {% if m.user %}
+              <span class="pill pill-linked">@{{ m.user.username }}</span>
+            {% else %}
+              <span class="pill pill-free">Not linked</span>
+            {% endif %}
+          </div>
+          {% if m.user %}
+          <form method="POST">
+            {% csrf_token %}
+            <input type="hidden" name="action" value="unlink_member">
+            <input type="hidden" name="member_id" value="{{ m.id }}">
+            <button type="submit" class="remove-btn">Unlink</button>
+          </form>
+          {% endif %}
+        </div>
+        {% if not m.user %}
+        <form method="POST" class="link-form">
+          {% csrf_token %}
+          <input type="hidden" name="action" value="link_member">
+          <input type="hidden" name="member_id" value="{{ m.id }}">
+          <input type="text" name="identifier" placeholder="Username or email">
+          <select name="permission" title="Access if they don't have it yet">
+            <option value="view">View</option>
+            <option value="edit">Edit</option>
+          </select>
+          <button type="submit" class="btn-sm">Link</button>
+          <button type="submit" class="btn-sm ghost" onclick="this.form.identifier.value='';">This is me</button>
+        </form>
+        {% endif %}
+      </div>
+    {% empty %}
+      <div class="empty-state">No participants on this trip yet. Add names in Edit Trip.</div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2>🔗 Invite with a link</h2>
+    <p class="hint">
+      Send the link to a friend. After they log in (or sign up) they choose which
+      name is theirs. Anyone with the link can pick a free name, so share it
+      privately and revoke it when everyone has joined.
+    </p>
+    <form method="POST">
+      {% csrf_token %}
+      <input type="hidden" name="action" value="create_invite">
+      <div class="field-group">
+        <label>Access for people who join</label>
+        <select name="permission">
+          <option value="view">View only</option>
+          <option value="edit">Can edit</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label>Link expires</label>
+        <select name="expiry">
+          <option value="1">In 1 day</option>
+          <option value="7" selected>In 7 days</option>
+          <option value="30">In 30 days</option>
+          <option value="never">Never</option>
+        </select>
+      </div>
+      <button type="submit" class="btn-primary">Create invite link</button>
+    </form>
+
+    {% for i in invites %}
+      <div class="invite-row">
+        <input class="invite-url" type="text" readonly value="{{ i.url }}" onclick="this.select();">
+        <div class="member-top">
+          <span class="invite-meta">
+            {{ i.obj.get_permission_display }} ·
+            {% if i.obj.expires_at %}expires {{ i.obj.expires_at|date:"d M, h:i A" }}{% else %}no expiry{% endif %}
+          </span>
+          <span style="display:flex;gap:8px;">
+            <button type="button" class="btn-sm ghost" onclick="copyInvite(this, '{{ i.url|escapejs }}')">Copy</button>
+            <form method="POST" onsubmit="return confirm('Revoke this link? It will stop working immediately.');">
+              {% csrf_token %}
+              <input type="hidden" name="action" value="revoke_invite">
+              <input type="hidden" name="invite_id" value="{{ i.obj.id }}">
+              <button type="submit" class="remove-btn">Revoke</button>
+            </form>
+          </span>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+
 </div>
+<script>
+  function copyInvite(btn, url) {
+    var done = function () { var t = btn.textContent; btn.textContent = 'Copied!'; setTimeout(function () { btn.textContent = t; }, 1500); };
+    if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(done); }
+    else { var el = btn.closest('.invite-row').querySelector('.invite-url'); el.select(); document.execCommand('copy'); done(); }
+  }
+</script>
 </body>
 </html>

@@ -1,6 +1,9 @@
 from django.contrib import admin
 from django.utils.html import format_html
-from .models import Trip, Expense, SplitBill, SplitEntry, SettlementPayment, TripCollaborator, TripChecklist, MemoryLink
+from .models import (
+    Trip, Expense, SplitBill, SplitEntry, SettlementPayment, TripCollaborator,
+    TripChecklist, MemoryLink, CategoryBudget, TripMember, TripInvite,
+)
 
 
 class MemoryLinkInline(admin.TabularInline):
@@ -8,11 +11,16 @@ class MemoryLinkInline(admin.TabularInline):
     extra = 1
 
 
+class CategoryBudgetInline(admin.TabularInline):
+    model = CategoryBudget
+    extra = 0
+
+
 @admin.register(Trip)
 class TripAdmin(admin.ModelAdmin):
     list_display = ('name', 'destination', 'start_date', 'end_date', 'budget', 'created_by')
     search_fields = ('name', 'destination')
-    inlines = [MemoryLinkInline]
+    inlines = [CategoryBudgetInline, MemoryLinkInline]
 
 
 @admin.register(Expense)
@@ -21,9 +29,9 @@ class ExpenseAdmin(admin.ModelAdmin):
         'title', 'amount', 'gst_amount', 'merchant_name',
         'category', 'payment_mode', 'paid_by',
         'receipt_type', 'is_recurring', 'recurrence_type',
-        'receipt_preview', 'trip', 'created_at',
+        'receipt_preview', 'trip', 'expense_date', 'created_at',
     )
-    list_filter = ('category', 'payment_mode', 'receipt_type', 'is_recurring', 'recurrence_type')
+    list_filter = ('category', 'payment_mode', 'receipt_type', 'is_recurring', 'recurrence_type', 'expense_date')
     search_fields = ('title', 'paid_by', 'merchant_name')
     readonly_fields = ('receipt_preview', 'created_at')
 
@@ -80,3 +88,23 @@ class TripChecklistAdmin(admin.ModelAdmin):
         total = len(obj.manual_items)
         return f"{done}/{total} done"
     manual_items_summary.short_description = "Progress"
+
+
+@admin.register(TripMember)
+class TripMemberAdmin(admin.ModelAdmin):
+    list_display = ('name', 'trip', 'user', 'upi_id', 'linked_at')
+    list_filter = ('trip',)
+    search_fields = ('name', 'trip__name', 'user__username')
+    raw_id_fields = ('user',)
+
+    # Members mirror Trip.participants, so add/remove people with Edit Trip;
+    # here you can only (un)link accounts.
+    def has_add_permission(self, request):
+        return False
+
+
+@admin.register(TripInvite)
+class TripInviteAdmin(admin.ModelAdmin):
+    list_display = ('trip', 'permission', 'is_active', 'expires_at', 'created_by', 'created_at')
+    list_filter = ('is_active', 'permission')
+    readonly_fields = ('token', 'created_at')

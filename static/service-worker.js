@@ -8,7 +8,7 @@
 //   • Background Sync  → Notify clients to flush IndexedDB queue when online
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_NAME = "tripbudget-v12";
+const CACHE_NAME = "tripbudget-v13";
 
 // Static files pre-cached at install time
 const PRECACHE_ASSETS = [

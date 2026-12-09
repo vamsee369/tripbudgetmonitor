@@ -406,10 +406,23 @@
         <textarea name="description" rows="2" placeholder="Any notes…"></textarea>
       </div>
 
+      <div class="form-group">
+        <label>Date of expense</label>
+        <input type="date" name="expense_date" id="id_expense_date"/>
+      </div>
       <div class="timestamp-note">
         <i class="ti ti-clock"></i>
-        Expense date &amp; time will be automatically recorded when you save.
+        Defaults to today. Change it if you're adding something from an earlier day - it counts toward that day's budget.
       </div>
+      <script>
+        // Set from the device clock so the default is right even for a cached/offline copy of this page.
+        (function () {
+          var el = document.getElementById('id_expense_date');
+          var d = new Date(), pad = function (n) { return (n < 10 ? '0' : '') + n; };
+          var today = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+          el.max = today; if (!el.value) el.value = today;
+        })();
+      </script>
     </div>
 
     <!-- Receipt upload -->

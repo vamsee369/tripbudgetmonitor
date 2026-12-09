@@ -1,0 +1,184 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>My balance – {{ trip.name }}</title>
+  <link rel="manifest" href="{% static 'manifest.json' %}"/>
+  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
+  <meta name="theme-color" content="#6366f1"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#f0f4f8; --white:#fff; --surface:#f8f9ff; --border:#e5e7eb;
+      --accent:#6366f1; --accent-lt:#eef2ff; --accent-md:#c7d2fe;
+      --green:#10b981; --green-lt:#d1fae5; --red:#ef4444; --red-lt:#fee2e2;
+      --yellow:#f59e0b; --yellow-lt:#fef3c7; --orange:#f97316;
+      --text:#1f2937; --text-md:#374151; --muted:#6b7280; --muted-lt:#9ca3af;
+      --radius:20px; --radius-sm:12px; --shadow-sm:0 2px 8px rgba(0,0,0,.05);
+    }
+    body { font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+    .topbar { background:var(--white); border-bottom:1.5px solid var(--border); padding:14px 16px; position:sticky; top:0; z-index:100; display:flex; align-items:center; gap:12px; }
+    .topbar-brand { display:flex; align-items:center; gap:10px; flex:1; }
+    .bname { font-weight:700; font-size:.95rem; } .btag { font-size:.72rem; color:var(--muted); }
+    .back-link { display:flex; align-items:center; gap:4px; font-size:.82rem; font-weight:600; color:var(--accent); text-decoration:none; padding:8px 12px; border-radius:10px; background:var(--accent-lt); }
+    .page { max-width:640px; margin:0 auto; padding:20px 16px 60px; }
+    .hero-card { background:linear-gradient(135deg,var(--accent),#8b5cf6); border-radius:var(--radius); padding:22px 20px; display:flex; align-items:center; gap:14px; color:#fff; margin-bottom:18px; }
+    .hero-card h1 { font-size:1.2rem; margin-bottom:3px; } .hero-card p { font-size:.84rem; opacity:.92; }
+    .hero-emoji { font-size:2rem; }
+    .card { background:var(--white); border-radius:var(--radius); box-shadow:var(--shadow-sm); padding:20px; margin-bottom:16px; }
+    .card h2 { font-size:1rem; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+    .hint { font-size:.78rem; color:var(--muted); margin-bottom:14px; line-height:1.5; }
+    .msg { padding:11px 14px; border-radius:var(--radius-sm); font-size:.86rem; font-weight:600; margin-bottom:12px; }
+    .msg-success { background:var(--green-lt); color:#065f46; } .msg-error { background:var(--red-lt); color:#b91c1c; }
+    .msg-warning, .msg-info { background:var(--yellow-lt); color:#92400e; }
+    .btn-primary { background:var(--accent); color:#fff; border:none; padding:13px 18px; border-radius:var(--radius-sm); font-size:.92rem; font-weight:700; cursor:pointer; width:100%; }
+    .btn-primary:hover { background:#4f46e5; }
+    .btn-sm { background:var(--accent); color:#fff; border:none; padding:10px 14px; border-radius:10px; font-size:.8rem; font-weight:700; cursor:pointer; }
+    .bar { height:10px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .bar > span { display:block; height:100%; border-radius:99px; background:var(--green); }
+    .bar > span.caution { background:#eab308; } .bar > span.warning { background:var(--orange); } .bar > span.danger { background:var(--red); }
+    .net { text-align:center; padding:8px 0; }
+    .net .lbl { font-size:.8rem; color:var(--muted); font-weight:600; }
+    .net .amt { font-size:2.3rem; font-weight:800; margin:4px 0; }
+    .net.owe .amt { color:var(--red); } .net.owed .amt { color:var(--green); } .net.even .amt { color:var(--accent); }
+    .net .sub { font-size:.82rem; color:var(--muted); }
+    .line { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:12px 0; border-bottom:1px solid var(--border); }
+    .line:last-child { border-bottom:none; }
+    .line .who { font-weight:600; font-size:.9rem; } .line .meta { font-size:.74rem; color:var(--muted); margin-top:2px; }
+    .amt-red { color:var(--red); font-weight:800; } .amt-green { color:var(--green); font-weight:800; }
+    .tag { font-size:.68rem; font-weight:700; padding:2px 8px; border-radius:99px; background:var(--accent-lt); color:var(--accent); margin-left:6px; }
+    .empty { text-align:center; color:var(--muted); font-size:.85rem; padding:14px 0; }
+    .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:16px; }
+    .mini { background:var(--white); border-radius:16px; padding:14px; box-shadow:var(--shadow-sm); text-align:center; }
+    .mini .v { font-size:1.15rem; font-weight:800; } .mini .l { font-size:.72rem; color:var(--muted); margin-top:2px; }
+    .pick { display:flex; justify-content:space-between; align-items:center; padding:11px 0; border-bottom:1px solid var(--border); }
+    .pick:last-child { border-bottom:none; } .pick b { font-size:.92rem; }
+  </style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-brand">
+    <div style="font-size:1.5rem;">✈️</div>
+    <div><div class="bname">Trip Budget Monitor</div><div class="btag">Smart travel spending tracker</div></div>
+  </div>
+  <a href="{% url 'trip_dashboard' trip.id %}" class="back-link"><i class="ti ti-arrow-left" style="font-size:.85rem;"></i> Back</a>
+</div>
+<div class="page">
+  {% for m in messages %}<div class="msg msg-{{ m.tags }}">{{ m }}</div>{% endfor %}
+
+  <div class="hero-card">
+    <span class="hero-emoji">🙋</span>
+    <div>
+      <h1>My balance</h1>
+      <p>{{ trip.name }}{% if me %} · you are <strong>{{ me.name }}</strong>{% endif %}</p>
+    </div>
+  </div>
+
+{% if not me %}
+  <div class="card">
+    <h2>Which one are you?</h2>
+    {% if is_owner and free_members %}
+      <p class="hint">Pick your name on this trip to see what you owe and what you're owed.</p>
+      {% for m in free_members %}
+        <form method="POST" action="{% url 'link_me' trip.id %}" class="pick">
+          {% csrf_token %}
+          <input type="hidden" name="member_id" value="{{ m.id }}">
+          <b>{{ m.name }}</b>
+          <button type="submit" class="btn-sm">This is me</button>
+        </form>
+      {% endfor %}
+    {% elif is_owner %}
+      <p class="hint">Every participant is already linked to an account.</p>
+    {% else %}
+      <p class="hint">
+        You can open this trip, but you aren't linked to one of its names yet, so there's
+        no personal balance to show. Ask the trip owner to link your account, or open
+        a fresh invite link from them and choose your name.
+      </p>
+    {% endif %}
+    <p class="hint" style="margin-top:10px;"><a href="{% url 'settlement' trip.id %}" style="color:var(--accent);font-weight:600;">See the full settlement instead →</a></p>
+  </div>
+{% else %}
+
+  <div class="card">
+    <div class="net {% if net < 0 %}owe{% elif net > 0 %}owed{% else %}even{% endif %}">
+      {% if net < 0 %}
+        <div class="lbl">You owe</div><div class="amt">₹{{ total_owe|floatformat:2 }}</div>
+        <div class="sub">across {{ i_owe|length }} payment{{ i_owe|length|pluralize }}</div>
+      {% elif net > 0 %}
+        <div class="lbl">You are owed</div><div class="amt">₹{{ total_owed|floatformat:2 }}</div>
+        <div class="sub">from {{ owed_to_me|length }} {{ owed_to_me|length|pluralize:"person,people" }}</div>
+      {% else %}
+        <div class="lbl">All settled</div><div class="amt">₹0</div>
+        <div class="sub">Nothing to pay or collect right now 🎉</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="mini"><div class="v">₹{{ paid_total|floatformat:0 }}</div><div class="l">You paid for the trip</div></div>
+    <div class="mini"><div class="v">{{ shares|length }}</div><div class="l">Split bill{{ shares|length|pluralize }} you're in</div></div>
+  </div>
+
+  {% if i_owe %}
+  <div class="card">
+    <h2>💸 You need to pay</h2>
+    {% for t in i_owe %}
+      <div class="line">
+        <div><div class="who">{{ t.to_person }}</div></div>
+        <div class="amt-red">₹{{ t.amount }}</div>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if owed_to_me %}
+  <div class="card">
+    <h2>💰 You should receive</h2>
+    {% for t in owed_to_me %}
+      <div class="line">
+        <div><div class="who">{{ t.from_person }}</div></div>
+        <div class="amt-green">₹{{ t.amount }}</div>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>🧾 Your share of each split</h2>
+    {% for s in shares %}
+      <div class="line">
+        <div>
+          <div class="who">{{ s.title }}{% if s.i_paid %}<span class="tag">you paid</span>{% endif %}</div>
+          <div class="meta">Total ₹{{ s.total }} · paid by {{ s.paid_by }} · {{ s.when|date:"d M" }}</div>
+        </div>
+        <div style="font-weight:800;">₹{{ s.share }}</div>
+      </div>
+    {% empty %}
+      <div class="empty">You're not part of any split bill yet.</div>
+    {% endfor %}
+  </div>
+
+  {% if my_payments %}
+  <div class="card">
+    <h2>✅ Payments you're part of</h2>
+    {% for p in my_payments %}
+      <div class="line">
+        <div>
+          <div class="who">{{ p.from_person }} → {{ p.to_person }}</div>
+          <div class="meta">{{ p.created_at|date:"d M Y, h:i A" }}</div>
+        </div>
+        <div style="font-weight:800;">₹{{ p.amount }}</div>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <p class="hint" style="text-align:center;"><a href="{% url 'settlement' trip.id %}" style="color:var(--accent);font-weight:600;">Open the full settlement →</a></p>
+{% endif %}
+</div>
+</body>
+</html>

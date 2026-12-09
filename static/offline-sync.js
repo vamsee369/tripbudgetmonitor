@@ -38,6 +38,8 @@ async function savePendingExpense(tripId, formData) {
       trip_id:      tripId,
       synced:       false,
       created_at:   new Date().toISOString(),
+      // The day the expense belongs to, from the device clock (falls back to created_at on the server)
+      expense_date: formData.get('expense_date') || '',
       // serialise all text fields (no receipt blobs for offline — user is notified)
       title:        formData.get('title') || '',
       amount:       formData.get('amount') || '',
@@ -116,7 +118,7 @@ async function syncPendingExpenses() {
     [
       'title', 'amount', 'paid_by', 'category', 'custom_category',
       'payment_mode', 'description', 'merchant_name', 'gst_amount',
-      'is_recurring', 'recurrence_type',
+      'is_recurring', 'recurrence_type', 'expense_date',
     ].forEach(field => body.append(field, expense[field] || ''));
     body.append('offline_created_at', expense.created_at);
 

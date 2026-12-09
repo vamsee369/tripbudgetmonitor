@@ -159,7 +159,7 @@
       <td><span class="cat-badge">{{ exp.category }}</span></td>
       <td>{{ exp.paid_by }}</td>
       <td>{{ exp.payment_mode }}</td>
-      <td style="white-space:nowrap;color:#6b7280">{{ exp.created_at|date:"d M Y" }}</td>
+      <td style="white-space:nowrap;color:#6b7280">{{ exp.expense_date|date:"d M Y" }}</td>
       <td class="amount">₹{{ exp.amount }}</td>
     </tr>
     {% endfor %}

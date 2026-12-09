@@ -1,0 +1,140 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Budgets – {{ trip.name }}</title>
+  <link rel="manifest" href="{% static 'manifest.json' %}"/>
+  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
+  <meta name="theme-color" content="#6366f1"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg:#f0f4f8; --white:#fff; --surface:#f8f9ff; --border:#e5e7eb;
+      --accent:#6366f1; --accent-lt:#eef2ff; --accent-md:#c7d2fe;
+      --green:#10b981; --green-lt:#d1fae5; --red:#ef4444; --red-lt:#fee2e2;
+      --yellow:#f59e0b; --yellow-lt:#fef3c7; --orange:#f97316;
+      --text:#1f2937; --text-md:#374151; --muted:#6b7280; --muted-lt:#9ca3af;
+      --radius:20px; --radius-sm:12px; --shadow-sm:0 2px 8px rgba(0,0,0,.05);
+    }
+    body { font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
+    .topbar { background:var(--white); border-bottom:1.5px solid var(--border); padding:14px 16px; position:sticky; top:0; z-index:100; display:flex; align-items:center; gap:12px; }
+    .topbar-brand { display:flex; align-items:center; gap:10px; flex:1; }
+    .bname { font-weight:700; font-size:.95rem; } .btag { font-size:.72rem; color:var(--muted); }
+    .back-link { display:flex; align-items:center; gap:4px; font-size:.82rem; font-weight:600; color:var(--accent); text-decoration:none; padding:8px 12px; border-radius:10px; background:var(--accent-lt); }
+    .page { max-width:640px; margin:0 auto; padding:20px 16px 60px; }
+    .hero-card { background:linear-gradient(135deg,var(--accent),#8b5cf6); border-radius:var(--radius); padding:22px 20px; display:flex; align-items:center; gap:14px; color:#fff; margin-bottom:18px; }
+    .hero-card h1 { font-size:1.2rem; margin-bottom:3px; } .hero-card p { font-size:.84rem; opacity:.92; }
+    .hero-emoji { font-size:2rem; }
+    .card { background:var(--white); border-radius:var(--radius); box-shadow:var(--shadow-sm); padding:20px; margin-bottom:16px; }
+    .card h2 { font-size:1rem; margin-bottom:12px; display:flex; align-items:center; gap:8px; }
+    .hint { font-size:.78rem; color:var(--muted); margin-bottom:14px; line-height:1.5; }
+    .msg { padding:11px 14px; border-radius:var(--radius-sm); font-size:.86rem; font-weight:600; margin-bottom:12px; }
+    .msg-success { background:var(--green-lt); color:#065f46; } .msg-error { background:var(--red-lt); color:#b91c1c; }
+    .msg-warning, .msg-info { background:var(--yellow-lt); color:#92400e; }
+    .btn-primary { background:var(--accent); color:#fff; border:none; padding:13px 18px; border-radius:var(--radius-sm); font-size:.92rem; font-weight:700; cursor:pointer; width:100%; }
+    .btn-primary:hover { background:#4f46e5; }
+    .btn-sm { background:var(--accent); color:#fff; border:none; padding:10px 14px; border-radius:10px; font-size:.8rem; font-weight:700; cursor:pointer; }
+    .bar { height:10px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .bar > span { display:block; height:100%; border-radius:99px; background:var(--green); }
+    .bar > span.caution { background:#eab308; } .bar > span.warning { background:var(--orange); } .bar > span.danger { background:var(--red); }
+    .row { display:grid; grid-template-columns:1fr 130px; gap:10px; align-items:center; padding:11px 0; border-bottom:1px solid var(--border); }
+    .row:last-of-type { border-bottom:none; }
+    .row .nm { font-weight:600; font-size:.9rem; } .row .sp { font-size:.74rem; color:var(--muted); margin-top:2px; }
+    .row input[type=number], .field input[type=number] { width:100%; padding:10px 12px; border:1.5px solid var(--border); border-radius:10px; font-size:.9rem; background:var(--surface); }
+    .row input:focus, .field input:focus { outline:none; border-color:var(--accent); }
+    .field { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+    .field label { font-size:.8rem; font-weight:600; color:var(--text-md); }
+    .check { display:flex; gap:10px; align-items:flex-start; font-size:.86rem; line-height:1.4; }
+    .check input { margin-top:3px; width:18px; height:18px; accent-color:var(--accent); }
+    .sumline { display:flex; justify-content:space-between; font-size:.84rem; font-weight:700; padding-top:12px; margin-top:4px; border-top:1.5px solid var(--border); }
+    .sumline.over { color:#b45309; }
+    .today-box { text-align:center; padding:6px 0 2px; }
+    .today-box .big { font-size:2rem; font-weight:800; color:var(--accent); } .today-box .sub { font-size:.78rem; color:var(--muted); }
+  </style>
+</head>
+<body>
+<div class="topbar">
+  <div class="topbar-brand">
+    <div style="font-size:1.5rem;">✈️</div>
+    <div><div class="bname">Trip Budget Monitor</div><div class="btag">Smart travel spending tracker</div></div>
+  </div>
+  <a href="{% url 'trip_dashboard' trip.id %}" class="back-link"><i class="ti ti-arrow-left" style="font-size:.85rem;"></i> Back</a>
+</div>
+<div class="page">
+  {% for m in messages %}<div class="msg msg-{{ m.tags }}">{{ m }}</div>{% endfor %}
+
+  <div class="hero-card">
+    <span class="hero-emoji">🎯</span>
+    <div><h1>Budgets &amp; daily limit</h1><p>{{ trip.name }} · total budget ₹{{ trip.budget|floatformat:0 }}</p></div>
+  </div>
+
+  {% with p=overview.plan %}
+  {% if p.status == 'ok' or p.status == 'over_today' or p.status == 'used_up' %}
+  <div class="card today-box">
+    <div class="sub">Safe to spend today</div>
+    <div class="big">₹{{ p.safe_today|floatformat:0 }}</div>
+    <div class="sub">₹{{ p.per_day|floatformat:0 }} per day · {{ p.days_left }} day{{ p.days_left|pluralize }} left</div>
+  </div>
+  {% endif %}
+  {% endwith %}
+
+  <form method="POST" id="budget-form">
+    {% csrf_token %}
+    <div class="card">
+      <h2>📊 Category budgets</h2>
+      <p class="hint">Set a cap per category. Leave a box empty (or 0) for no cap. Spending under “custom category” counts toward Other.</p>
+      {% for r in rows %}
+      <div class="row">
+        <div>
+          <div class="nm">{{ r.icon }} {{ r.category }}</div>
+          <div class="sp">₹{{ r.spent|floatformat:0 }} spent so far</div>
+        </div>
+        <input type="number" class="cat-input" name="cat_{{ r.i }}" min="0" step="1" inputmode="decimal"
+               placeholder="₹ no cap" value="{% if r.amount %}{{ r.amount|floatformat:'0' }}{% endif %}">
+      </div>
+      {% endfor %}
+      <div class="sumline" id="sumline">
+        <span>Category budgets total</span>
+        <span id="sumval">₹0</span>
+      </div>
+      <div class="hint" style="margin:6px 0 0;">Trip budget: ₹{{ trip.budget|floatformat:0 }}. Going above it is allowed - you'll just get a heads-up.</div>
+    </div>
+
+    <div class="card">
+      <h2>📅 Daily spending</h2>
+      <div class="field">
+        <label>Daily limit (optional)</label>
+        <input type="number" name="daily_limit" min="0" step="1" inputmode="decimal" placeholder="Leave empty to calculate it automatically"
+               value="{% if trip.daily_limit %}{{ trip.daily_limit|floatformat:'0' }}{% endif %}">
+        <div class="hint" style="margin:0;">Empty = (budget left ÷ days left). Set a number to use your own fixed limit per day.</div>
+      </div>
+      <label class="check">
+        <input type="checkbox" name="daily_excludes_accommodation" {% if trip.daily_excludes_accommodation %}checked{% endif %}>
+        <span>Keep Accommodation out of the daily number<br>
+          <span style="color:var(--muted);font-size:.78rem;">Hotels are paid upfront - the Accommodation budget (or what you have actually spent there) is set aside first.</span></span>
+      </label>
+    </div>
+
+    <button type="submit" class="btn-primary">Save budgets</button>
+  </form>
+
+<script>
+  (function () {
+    var inputs = document.querySelectorAll('.cat-input');
+    var tripBudget = {{ trip.budget|default:0|floatformat:"2u" }};
+    var fmt = new Intl.NumberFormat('en-IN');
+    function update() {
+      var t = 0; inputs.forEach(function (i) { t += parseFloat(i.value) || 0; });
+      document.getElementById('sumval').textContent = '₹' + fmt.format(t);
+      document.getElementById('sumline').classList.toggle('over', tripBudget > 0 && t > tripBudget);
+    }
+    inputs.forEach(function (i) { i.addEventListener('input', update); });
+    update();
+  })();
+</script>
+</div>
+</body>
+</html>

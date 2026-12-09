@@ -12,12 +12,19 @@ from django.http import JsonResponse, HttpResponse
 from io import BytesIO
 
 from django.db import models as db_models
+from django.db.models import Sum
 from django.core.exceptions import PermissionDenied
 from django.urls import reverse
 from django.contrib import messages
 from django.db import transaction
 
-from .models import Trip, Expense, SplitBill, SplitEntry, SettlementPayment, TripCollaborator, TripChecklist, MemoryLink
+from .models import (
+    Trip, Expense, SplitBill, SplitEntry, SettlementPayment, TripCollaborator,
+    TripChecklist, MemoryLink, CategoryBudget, TripMember, TripInvite,
+)
+from . import members as members_svc
+from .budget_utils import alert_for_pct
+from .budget_service import budget_overview, save_budget_form, CATEGORY_ORDER
 from .settlement_utils import (
     SplitError, to_decimal, canonical_name, build_split_entries,
     compute_balances, connections, simplify, validate_payment,
@@ -126,7 +133,7 @@ def make_trip(request):
             if name:
                 participants.append(name.strip())
 
-        Trip.objects.create(
+        trip = Trip.objects.create(
             name=request.POST.get("trip_name"),
             destination=request.POST.get("destination"),
             start_date=request.POST.get("start_date"),
@@ -135,6 +142,7 @@ def make_trip(request):
             budget=request.POST.get("budget") or 0,
             created_by=request.user,
         )
+        members_svc.sync_members(trip)
         return redirect("trip_history")
 
     return render(request, "trip/make_trip.html", {"participant_range": range(1, 16)})
@@ -423,8 +431,7 @@ def trip_dashboard(request, trip_id):
 
     daily_totals = defaultdict(float)
     for exp in expenses:
-        ist_date = exp.created_at.astimezone(IST).date()
-        daily_totals[str(ist_date)] += float(exp.amount)
+        daily_totals[str(exp.expense_date)] += float(exp.amount)
 
     hmap_start = trip.start_date
     hmap_end   = trip.end_date
@@ -481,6 +488,8 @@ def trip_dashboard(request, trip_id):
         'smart_suggestions':  smart_suggestions,
         'can_edit':           can_edit,
         'is_owner':           is_owner,
+        'overview':           budget_overview(trip),
+        'my_member':          members_svc.member_for_user(trip, request.user),
         # Budget Forecast and Savings Tracker have been removed.
     }
     return render(request, 'trip/trip_dashboard.html', context)
@@ -557,6 +566,41 @@ def ocr_receipt(request, trip_id):
 
 # ── Add expense ───────────────────────────────────────────────────────────────
 
+def _parse_expense_date(raw, offline_iso=None, strict=True):
+    """
+    The date an expense belongs to.
+
+    * a posted date wins (must not be in the future);
+    * otherwise an offline-queued expense uses the moment it was queued, converted
+      to IST - so it lands on the day it was spent, not the day it synced;
+    * otherwise today (IST).
+    strict=False (offline sync) never fails: a bad/future date falls back instead,
+    so a queued expense can't get stuck on the device forever.
+    """
+    from django.utils.dateparse import parse_datetime
+    today = timezone.localdate()
+    raw = (raw or "").strip()
+    if raw:
+        try:
+            d = date.fromisoformat(raw)
+        except ValueError:
+            if strict:
+                raise ValueError("Enter a valid expense date.")
+            d = None
+        if d is not None:
+            if d <= today:
+                return d
+            if strict:
+                raise ValueError("The expense date can't be in the future.")
+    if offline_iso:
+        dt = parse_datetime(offline_iso.strip())
+        if dt is not None:
+            if timezone.is_naive(dt):
+                dt = timezone.make_aware(dt, dt_timezone.utc)
+            return min(timezone.localtime(dt).date(), today)
+    return today
+
+
 @login_required
 def add_expense(request, trip_id):
     trip = get_object_or_404(Trip, id=trip_id)
@@ -577,6 +621,15 @@ def add_expense(request, trip_id):
                 "error": "Please fill all required fields",
             })
 
+        try:
+            expense_date = _parse_expense_date(request.POST.get("expense_date"))
+        except ValueError as exc:
+            return render(request, "trip/add_expense.html", {
+                "trip": trip,
+                "participants": trip.get_participants(),
+                "error": str(exc),
+            })
+
         gst_str      = request.POST.get("gst_amount", "").strip()
         is_recurring = request.POST.get("is_recurring") == "on"
         recurrence   = request.POST.get("recurrence_type", "") or None
@@ -595,6 +648,7 @@ def add_expense(request, trip_id):
             title=title,
             amount=float(amount),
             paid_by=paid_by,
+            expense_date=expense_date,
             category=category,
             custom_category=request.POST.get("custom_category", ""),
             payment_mode=payment_mode,
@@ -661,6 +715,11 @@ def sync_offline_expense(request, trip_id):
         title=title,
         amount=amount,
         paid_by=paid_by,
+        expense_date=_parse_expense_date(
+            request.POST.get("expense_date"),
+            offline_iso=request.POST.get("offline_created_at"),
+            strict=False,
+        ),
         category=category,
         custom_category=request.POST.get("custom_category", ""),
         payment_mode=payment_mode,
@@ -684,7 +743,7 @@ def view_expenses(request, trip_id):
     trip     = get_object_or_404(Trip, id=trip_id)
     if not user_can_view(trip, request.user):
         raise PermissionDenied("You don't have access to this trip.")
-    expenses = Expense.objects.filter(trip=trip).order_by('-created_at')
+    expenses = Expense.objects.filter(trip=trip).order_by('-expense_date', '-created_at')
 
     date_from    = request.GET.get('date_from', '')
     date_to      = request.GET.get('date_to', '')
@@ -698,8 +757,8 @@ def view_expenses(request, trip_id):
     receipt_type = request.GET.get('receipt_type', '')
     search_q     = request.GET.get('q', '').strip()
 
-    if date_from:    expenses = expenses.filter(created_at__date__gte=date_from)
-    if date_to:      expenses = expenses.filter(created_at__date__lte=date_to)
+    if date_from:    expenses = expenses.filter(expense_date__gte=date_from)
+    if date_to:      expenses = expenses.filter(expense_date__lte=date_to)
     if member:       expenses = expenses.filter(paid_by__iexact=member)
     if category:     expenses = expenses.filter(category=category)
     if payment_mode: expenses = expenses.filter(payment_mode=payment_mode)
@@ -785,6 +844,16 @@ def edit_trip(request, trip_id):
         old_names = trip.get_participants()          # same order the form was rendered in
         new_fields = [request.POST.get(f"friend{i}", "") for i in range(1, 16)]
 
+        # Two people with the same name could never be told apart in a split.
+        typed = [n.strip().casefold() for n in new_fields if n.strip()]
+        if len(typed) != len(set(typed)):
+            return render(request, "trip/edit_trip.html", {
+                "trip": trip,
+                "participants": [n for n in new_fields] + [""] * max(0, 15 - len(new_fields)),
+                "is_owner": is_trip_owner(trip, request.user),
+                "error": "Two participants have the same name. Please make each name unique.",
+            })
+
         trip.name        = request.POST.get("trip_name")
         trip.destination = request.POST.get("destination")
         trip.start_date  = request.POST.get("start_date")
@@ -793,15 +862,15 @@ def edit_trip(request, trip_id):
         trip.participants = json.dumps(new_fields)
         with transaction.atomic():
             trip.save()
-            # A renamed participant must keep their splits / payments / expenses.
+            # A renamed participant must keep their splits / payments / expenses
+            # and (new) their link to a real user account.
+            renames = []
             for i, old in enumerate(old_names):
                 new = new_fields[i].strip() if i < len(new_fields) else ""
                 if new and new != old:
-                    SplitBill.objects.filter(trip=trip, paid_by=old).update(paid_by=new)
-                    SplitEntry.objects.filter(split__trip=trip, person=old).update(person=new)
-                    SettlementPayment.objects.filter(trip=trip, from_person=old).update(from_person=new)
-                    SettlementPayment.objects.filter(trip=trip, to_person=old).update(to_person=new)
-                    Expense.objects.filter(trip=trip, paid_by=old).update(paid_by=new)
+                    renames.append((old, new))
+            members_svc.apply_renames(trip, renames)
+            members_svc.sync_members(trip)
         return redirect("trip_history")
 
     return render(request, "trip/edit_trip.html", {
@@ -813,6 +882,24 @@ def edit_trip(request, trip_id):
 
 # ── Manage access (owner only) ────────────────────────────────────────────────
 
+INVITE_EXPIRY_DAYS = {"1": 1, "7": 7, "30": 30, "never": None}
+MAX_ACTIVE_INVITES = 5
+
+
+def _access_context(request, trip):
+    members_svc.ensure_members(trip)
+    invites = [
+        {"obj": inv, "url": request.build_absolute_uri(reverse("join_trip", args=[inv.token]))}
+        for inv in trip.invites.select_related("created_by") if inv.is_usable
+    ]
+    return {
+        "trip": trip,
+        "collaborators": trip.collaborators.select_related("user"),
+        "members": trip.members.select_related("user"),
+        "invites": invites,
+    }
+
+
 @login_required
 def manage_access(request, trip_id):
     trip = get_object_or_404(Trip, id=trip_id)
@@ -821,50 +908,205 @@ def manage_access(request, trip_id):
 
     if request.method == "POST":
         action = request.POST.get("action")
+        permission = request.POST.get("permission", "view")
+        if permission not in ("view", "edit"):
+            permission = "view"
 
-        if action == "add":
-            username = (request.POST.get("username") or "").strip()
-            permission = request.POST.get("permission", "view")
-            if permission not in ("view", "edit"):
-                permission = "view"
-
-            if not username:
-                return render(request, "trip/manage_access.html", {
-                    "trip": trip,
-                    "collaborators": trip.collaborators.select_related("user"),
-                    "error": "Enter a username.",
-                })
-
-            from django.contrib.auth.models import User
-            target = User.objects.filter(username=username).first()
-
-            if not target:
-                error = "No user with that username."
-            elif target.id == request.user.id:
-                error = "You already own this trip."
-            else:
-                error = None
+        try:
+            if action == "add":
+                target = members_svc.find_user(request.POST.get("username"))
+                if target.id == trip.created_by_id:
+                    raise members_svc.MemberError("You already own this trip.")
                 TripCollaborator.objects.update_or_create(
-                    trip=trip, user=target,
-                    defaults={"permission": permission},
+                    trip=trip, user=target, defaults={"permission": permission},
                 )
+                messages.success(request, f"@{target.username} can now open this trip.")
 
-            if error:
-                return render(request, "trip/manage_access.html", {
-                    "trip": trip,
-                    "collaborators": trip.collaborators.select_related("user"),
-                    "error": error,
-                })
+            elif action == "remove":
+                collab = TripCollaborator.objects.filter(id=request.POST.get("collab_id"), trip=trip).first()
+                if collab:
+                    # No access any more -> no longer "that person" in the splits either.
+                    for m in trip.members.filter(user=collab.user):
+                        members_svc.unlink_member(m)
+                    collab.delete()
 
-        elif action == "remove":
-            collab_id = request.POST.get("collab_id")
-            TripCollaborator.objects.filter(id=collab_id, trip=trip).delete()
+            elif action == "link_member":
+                member = get_object_or_404(TripMember, id=request.POST.get("member_id"), trip=trip)
+                if request.POST.get("identifier", "").strip():
+                    target = members_svc.find_user(request.POST.get("identifier"))
+                else:
+                    target = request.user       # the "This is me" button
+                members_svc.link_member(trip, member, target, permission)
+                messages.success(request, f"{member.name} is now linked to @{target.username}.")
+
+            elif action == "unlink_member":
+                member = get_object_or_404(TripMember, id=request.POST.get("member_id"), trip=trip)
+                members_svc.unlink_member(member)
+                messages.success(request, f"{member.name} is no longer linked to an account.")
+
+            elif action == "create_invite":
+                active = sum(1 for i in trip.invites.all() if i.is_usable)
+                if active >= MAX_ACTIVE_INVITES:
+                    raise members_svc.MemberError("You already have 5 active invite links. Revoke one first.")
+                days = INVITE_EXPIRY_DAYS.get(request.POST.get("expiry", "7"), 7)
+                TripInvite.objects.create(
+                    trip=trip, permission=permission, created_by=request.user,
+                    expires_at=timezone.now() + timedelta(days=days) if days else None,
+                )
+                messages.success(request, "Invite link created. Anyone who opens it can join as one of the people below.")
+
+            elif action == "revoke_invite":
+                TripInvite.objects.filter(id=request.POST.get("invite_id"), trip=trip).update(is_active=False)
+                messages.success(request, "Invite link revoked.")
+        except members_svc.MemberError as exc:
+            messages.error(request, str(exc))
 
         return redirect("manage_access", trip_id=trip.id)
 
-    return render(request, "trip/manage_access.html", {
-        "trip": trip,
-        "collaborators": trip.collaborators.select_related("user"),
+    return render(request, "trip/manage_access.html", _access_context(request, trip))
+
+
+# ── Join a trip from a share link ─────────────────────────────────────────────
+
+@login_required
+def join_trip(request, token):
+    invite = TripInvite.objects.select_related("trip", "trip__created_by").filter(token=token).first()
+    if invite is None or not invite.is_usable:
+        return render(request, "trip/join_trip.html", {"invalid": True}, status=410)
+
+    trip = invite.trip
+    members_svc.ensure_members(trip)
+
+    if trip.created_by_id == request.user.id:
+        messages.info(request, "This is your own trip - share the link with your friends.")
+        return redirect("trip_dashboard", trip_id=trip.id)
+    mine = members_svc.member_for_user(trip, request.user)
+    if mine:
+        messages.info(request, f"You're already on this trip as {mine.name}.")
+        return redirect("my_balance", trip_id=trip.id)
+
+    if request.method == "POST":
+        choice = request.POST.get("member_id", "")
+        try:
+            if choice == "none":
+                members_svc.ensure_access(trip, request.user, invite.permission)
+                messages.success(request, f"You can now open {trip.name}.")
+                return redirect("trip_dashboard", trip_id=trip.id)
+            member = get_object_or_404(TripMember, id=choice, trip=trip)
+            members_svc.link_member(trip, member, request.user, invite.permission)
+            messages.success(request, f"Welcome! You're {member.name} on {trip.name}.")
+            return redirect("my_balance", trip_id=trip.id)
+        except members_svc.MemberError as exc:
+            messages.error(request, str(exc))
+            return redirect("join_trip", token=token)
+
+    return render(request, "trip/join_trip.html", {
+        "invite": invite, "trip": trip,
+        "free_members": members_svc.unclaimed_members(trip),
+    })
+
+
+# ── Personal "you owe / you are owed" ─────────────────────────────────────────
+
+@login_required
+def my_balance(request, trip_id):
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not user_can_view(trip, request.user):
+        raise PermissionDenied("You don't have access to this trip.")
+    members_svc.ensure_members(trip)
+    me = members_svc.member_for_user(trip, request.user)
+    ctx = {
+        "trip": trip, "me": me,
+        "is_owner": is_trip_owner(trip, request.user),
+        "free_members": members_svc.unclaimed_members(trip),
+    }
+    if me:
+        splits, payments, net = _trip_balances(trip)
+        transactions = simplify(net, connections(splits, payments))
+        i_owe = [t for t in transactions if t["from_person"] == me.name]
+        owed_to_me = [t for t in transactions if t["to_person"] == me.name]
+        shares = []
+        for sp in splits:
+            for e in sp.entries.all():
+                if e.person == me.name:
+                    shares.append({
+                        "title": sp.title, "total": sp.total_amount, "paid_by": sp.paid_by,
+                        "share": e.amount_owed, "i_paid": sp.paid_by == me.name,
+                        "when": sp.created_at,
+                    })
+        my_payments = [p for p in payments if me.name in (p.from_person, p.to_person)]
+        paid_total = sum(
+            (e.amount for e in Expense.objects.filter(trip=trip, paid_by=me.name)), Decimal("0")
+        )
+        ctx.update({
+            "net": net.get(me.name, Decimal("0")),
+            "i_owe": i_owe, "owed_to_me": owed_to_me,
+            "total_owe": sum((t["amount"] for t in i_owe), Decimal("0")),
+            "total_owed": sum((t["amount"] for t in owed_to_me), Decimal("0")),
+            "shares": shares, "my_payments": my_payments, "paid_total": paid_total,
+        })
+    return render(request, "trip/my_balance.html", ctx)
+
+
+@login_required
+def link_me(request, trip_id):
+    """Owner shortcut: 'this participant is me'."""
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not is_trip_owner(trip, request.user):
+        raise PermissionDenied("Only the trip owner can link themselves directly.")
+    if request.method == "POST":
+        member = get_object_or_404(TripMember, id=request.POST.get("member_id"), trip=trip)
+        try:
+            members_svc.link_member(trip, member, request.user)
+            messages.success(request, f"You're now {member.name} on this trip.")
+        except members_svc.MemberError as exc:
+            messages.error(request, str(exc))
+    return redirect("my_balance", trip_id=trip.id)
+
+
+# ── Category budgets + daily limit ────────────────────────────────────────────
+
+CATEGORY_ICONS = {
+    "Accommodation": "🏨", "Transport": "🚗", "Food & Dining": "🍽️", "Drinks": "🍻",
+    "Activities & Entertainment": "🎟️", "Shopping & Souvenirs": "🛍️",
+    "Emergency / Medical": "🏥", "Tips & Service Charges": "💁", "Other": "💰",
+}
+
+
+@login_required
+def trip_budgets(request, trip_id):
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not user_can_edit(trip, request.user):
+        raise PermissionDenied("You don't have edit access to this trip.")
+
+    if request.method == "POST":
+        try:
+            total = save_budget_form(trip, request.POST)
+            messages.success(request, "Budgets saved.")
+            if trip.budget and total > trip.budget:
+                messages.warning(
+                    request,
+                    f"Your category budgets add up to ₹{total:.0f}, which is more than the "
+                    f"trip budget of ₹{trip.budget:.0f}. That's allowed - just keep an eye on it.",
+                )
+        except ValueError as exc:
+            messages.error(request, str(exc))
+        return redirect("trip_budgets", trip_id=trip.id)
+
+    current = {b.category: b.amount for b in trip.category_budgets.all()}
+    spent = {
+        r["category"]: r["s"]
+        for r in Expense.objects.filter(trip=trip).values("category").annotate(s=Sum("amount"))
+    }
+    rows = [
+        {"i": i, "category": c, "icon": CATEGORY_ICONS.get(c, "💰"),
+         "amount": current.get(c), "spent": spent.get(c, Decimal("0"))}
+        for i, c in enumerate(CATEGORY_ORDER)
+    ]
+    return render(request, "trip/budgets.html", {
+        "trip": trip, "rows": rows,
+        "overview": budget_overview(trip),
+        "category_total": sum(current.values(), Decimal("0")),
     })
 
 
@@ -909,7 +1151,7 @@ def trip_photos_videos(request, trip_id):
             moments.append({
                 "title": e.title,
                 "place": (e.location_name or "").strip(),
-                "date": e.created_at,
+                "date": e.expense_date,
                 "thumb": Trip._cloudinary_resize(url, 700),
                 "full": Trip._cloudinary_resize(url, 1800),
             })
@@ -989,18 +1231,12 @@ def memory_links_save(request, trip_id):
 # ── Budget alert helper ───────────────────────────────────────────────────────
 
 def get_budget_alert(trip, total_expenses):
+    """Trip-level alert. The 70/80/90/100 % ladder lives in budget_utils.alert_for_pct
+    so category budgets use exactly the same thresholds."""
     if not trip.budget or trip.budget == 0:
         return None
     pct = float(total_expenses) / float(trip.budget) * 100
-    if pct >= 100:
-        return {"level": "danger",  "pct": round(pct, 1), "msg": "⛔ Budget Reached! You've used 100% of your budget."}
-    elif pct >= 90:
-        return {"level": "danger",  "pct": round(pct, 1), "msg": f"🚨 Critical! You've used {pct:.1f}% of your budget."}
-    elif pct >= 80:
-        return {"level": "warning", "pct": round(pct, 1), "msg": f"⚠️ Warning: {pct:.1f}% of budget used."}
-    elif pct >= 70:
-        return {"level": "caution", "pct": round(pct, 1), "msg": f"📊 Heads up: {pct:.1f}% of budget used."}
-    return None
+    return alert_for_pct(pct)
 
 
 # ── Smart suggestions helper ──────────────────────────────────────────────────
@@ -1038,8 +1274,7 @@ def get_smart_suggestions(trip, expenses):
 
     if trip.budget and trip.budget > 0:
         daily_budget = float(trip.budget) / max((trip.end_date - trip.start_date).days, 1)
-        IST = dt_timezone(timedelta(hours=5, minutes=30))
-        unique_days = len(set(e.created_at.astimezone(IST).date() for e in expenses))
+        unique_days = len(set(e.expense_date for e in expenses))
         daily_spend = total / max(unique_days, 1)
         if daily_spend > daily_budget:
             tips.append(f"📅 You're spending ₹{daily_spend:.0f}/day — daily budget is ₹{daily_budget:.0f}.")
@@ -1132,6 +1367,7 @@ def settlement(request, trip_id):
     return render(request, "trip/settlement.html", {
         "trip": trip, "splits": splits, "net": net, "transactions": simplify(net, connections(splits, payments)),
         "payments": payments, "can_edit": user_can_edit(trip, request.user),
+        "my_member": members_svc.member_for_user(trip, request.user),
     })
 
 
@@ -1184,7 +1420,7 @@ def export_expenses_pdf(request, trip_id):
     trip = get_object_or_404(Trip, id=trip_id)
     if not user_can_view(trip, request.user):
         raise PermissionDenied("You don't have access to this trip.")
-    expenses = Expense.objects.filter(trip=trip).order_by('-created_at')
+    expenses = Expense.objects.filter(trip=trip).order_by('-expense_date', '-created_at')
 
     total_expenses   = sum(Decimal(e.amount) for e in expenses)
     remaining_budget = trip.budget - total_expenses if trip.budget else None
@@ -1219,7 +1455,7 @@ def export_expenses_pdf(request, trip_id):
 ## ─────────────────────────────────────────────────────────────────
 
 import calendar as cal_module
-from django.db.models import Sum, Count, Max, Min, Avg
+from django.db.models import Sum, Count, Max, Min, Avg, F
 from django.db.models.functions import TruncDate
 
 
@@ -1232,20 +1468,16 @@ def _heatmap_build(trip, year, month):
     all_exp = Expense.objects.filter(trip=trip)
 
     # ── Available years for the dropdown ───────────────────────────────────
-    year_vals = list(
-        all_exp.dates('created_at', 'year')
-               .values_list('created_at__year', flat=True)
-               .distinct()
-    )
+    year_vals = sorted({d.year for d in all_exp.dates('expense_date', 'year')})
     if not year_vals:
         year_vals = [date.today().year]
 
     # ── Daily totals for the chosen month ──────────────────────────────────
-    month_exp = all_exp.filter(created_at__year=year, created_at__month=month)
+    month_exp = all_exp.filter(expense_date__year=year, expense_date__month=month)
 
     daily_qs = (
         month_exp
-        .annotate(day=TruncDate('created_at'))
+        .annotate(day=F('expense_date'))
         .values('day')
         .annotate(total=Sum('amount'), count=Count('id'))
         .order_by('day')
@@ -1256,7 +1488,7 @@ def _heatmap_build(trip, year, month):
     # Category breakdown per day (for tooltip)
     cat_qs = (
         month_exp
-        .annotate(day=TruncDate('created_at'))
+        .annotate(day=F('expense_date'))
         .values('day', 'category')
         .annotate(cat_total=Sum('amount'))
     )
@@ -1285,7 +1517,7 @@ def _heatmap_build(trip, year, month):
     # ── All-time stats ──────────────────────────────────────────────────────
     all_daily_qs = (
         all_exp
-        .annotate(day=TruncDate('created_at'))
+        .annotate(day=F('expense_date'))
         .values('day')
         .annotate(total=Sum('amount'), cnt=Count('id'))
         .order_by('day')
@@ -1370,12 +1602,13 @@ def _heatmap_build(trip, year, month):
 
     # ── Expense list per day for modal (this month only) ───────────────────
     exp_by_day = defaultdict(list)
-    for e in (month_exp.order_by('created_at')
+    for e in (month_exp.order_by('expense_date', 'created_at')
                        .values('id','title','amount','category',
-                               'payment_mode','paid_by','description','created_at')):
-        # Convert to IST
+                               'payment_mode','paid_by','description','created_at',
+                               'expense_date')):
+        # The day comes from expense_date; the clock time is when it was logged (IST).
         ist_dt = e['created_at'].astimezone(IST)
-        key    = ist_dt.strftime('%Y-%m-%d')
+        key    = e['expense_date'].strftime('%Y-%m-%d')
         exp_by_day[key].append({
             'id':           e['id'],
             'title':        e['title'],

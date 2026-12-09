@@ -1,7 +1,23 @@
 import json
+import secrets
+from datetime import timedelta
 from django.db import models
 from django.contrib.auth.models import User
+from django.utils import timezone
 from decimal import Decimal
+
+
+def expense_today():
+    """Default for Expense.expense_date: today's date in the project time zone (IST)."""
+    return timezone.localdate()
+
+
+def new_invite_token():
+    return secrets.token_urlsafe(18)
+
+
+def default_invite_expiry():
+    return timezone.now() + timedelta(days=7)
 
 
 class Trip(models.Model):
@@ -19,6 +35,14 @@ class Trip(models.Model):
 
     # ── Feature 13: Weather History (stored after trip completes) ─────────────
     weather_history = models.JSONField(default=list, blank=True)
+
+    # ── Daily spending plan (see trip/budget_utils.py) ────────────────────────
+    # Optional manual daily limit. Blank = "safe to spend today" is derived from
+    # what is left of the budget divided by the days that are left.
+    daily_limit = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
+    # Hotel / flight bookings are paid upfront and would distort a daily figure;
+    # when True the Accommodation category is kept out of the daily calculation.
+    daily_excludes_accommodation = models.BooleanField(default=False)
 
     # ── Travel Memories: cover photo ──────────────────────────────────────────
     # Uploaded by the trip creator (stored in Cloudinary through the default
@@ -166,6 +190,9 @@ class Expense(models.Model):
     latitude      = models.DecimalField(max_digits=9,  decimal_places=6, null=True, blank=True)
     longitude     = models.DecimalField(max_digits=9,  decimal_places=6, null=True, blank=True)
     location_name = models.CharField(max_length=300, blank=True, null=True)
+    # The day the money was actually spent (IST). created_at is only when the row
+    # was entered, which differs for back-dated and offline-synced expenses.
+    expense_date = models.DateField(default=expense_today, db_index=True)
     # ✅ Timestamp — auto-set at creation, never changes
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)       # updates every save
@@ -237,6 +264,14 @@ class SettlementPayment(models.Model):
     to_person   = models.CharField(max_length=100)   # who received (the creditor)
     amount      = models.DecimalField(max_digits=10, decimal_places=2)
     created_at  = models.DateTimeField(auto_now_add=True)
+
+    # Added by migration 0016_upi_settlement_and_trip_member (already applied on the live DB).
+    # Existing rows are 'confirmed'; the UPI flow will use 'pending' until the receiver confirms.
+    STATUS_CHOICES = [("pending", "Awaiting confirmation"), ("confirmed", "Confirmed")]
+    status       = models.CharField(max_length=10, choices=STATUS_CHOICES, default="confirmed")
+    marked_by    = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    confirmed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    confirmed_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         ordering = ["-created_at"]
@@ -330,3 +365,83 @@ class MemoryLink(models.Model):
 
     def __str__(self):
         return f"{self.trip.name} — {self.label}"
+
+
+
+class CategoryBudget(models.Model):
+    """A spending cap for one expense category inside one trip."""
+    trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name="category_budgets")
+    category = models.CharField(max_length=50, choices=Expense.CATEGORY_CHOICES)
+    amount = models.DecimalField(max_digits=10, decimal_places=2)
+
+    class Meta:
+        unique_together = ("trip", "category")
+        ordering = ["id"]
+
+    def __str__(self):
+        return f"{self.trip.name} · {self.category}: ₹{self.amount}"
+
+
+class TripMember(models.Model):
+    """
+    One person who shares costs on a trip.
+
+    `name` is the same plain-text name that is stored in Trip.participants and in
+    Expense.paid_by / SplitBill / SplitEntry / SettlementPayment - those columns
+    are unchanged. `user` optionally links the name to a real login, which powers
+    the personal "you owe / you are owed" view; `upi_id` is the payee UPI ID used
+    for settlement links. Split members and collaborators (TripCollaborator = who
+    may open the trip) stay separate, but linking a member also grants access.
+
+    The table itself comes from migration 0016_upi_settlement_and_trip_member;
+    `position` and `linked_at` are added on top of it.
+    """
+    trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name="members")
+    name = models.CharField(max_length=100)
+    user = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="trip_memberships"
+    )
+    upi_id = models.CharField(max_length=100, blank=True, default="")
+    updated_at = models.DateTimeField(auto_now=True)
+    position = models.PositiveSmallIntegerField(default=0)
+    linked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+        constraints = [
+            models.UniqueConstraint(fields=["trip", "name"], name="uniq_trip_member_name"),
+            models.UniqueConstraint(
+                fields=["trip", "user"], condition=models.Q(user__isnull=False),
+                name="uniq_trip_member_user",
+            ),
+        ]
+
+    def __str__(self):
+        who = self.user.username if self.user_id else "unlinked"
+        return f"{self.trip.name} · {self.name} ({who})"
+
+
+class TripInvite(models.Model):
+    """A revocable share link. Whoever opens it (logged in) joins the trip and
+    picks which participant they are."""
+    PERMISSION_CHOICES = TripCollaborator.PERMISSION_CHOICES
+
+    trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name="invites")
+    token = models.CharField(max_length=64, unique=True, default=new_invite_token, editable=False)
+    permission = models.CharField(max_length=10, choices=PERMISSION_CHOICES, default="view")
+    expires_at = models.DateTimeField(null=True, blank=True, default=default_invite_expiry)
+    is_active = models.BooleanField(default=True)
+    created_by = models.ForeignKey(User, on_delete=models.CASCADE, related_name="trip_invites")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    @property
+    def is_usable(self):
+        if not self.is_active:
+            return False
+        return self.expires_at is None or timezone.now() < self.expires_at
+
+    def __str__(self):
+        return f"Invite to {self.trip.name} ({self.permission})"
