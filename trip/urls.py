@@ -29,6 +29,10 @@ urlpatterns = [
     path('trip/<int:trip_id>/settlement/', views.settlement, name='settlement'),
     path('trip/<int:trip_id>/settlement/mark-paid/', views.mark_settlement_paid, name='mark_settlement_paid'),
     path('trip/<int:trip_id>/settlement/unmark-paid/<int:payment_id>/', views.unmark_settlement_paid, name='unmark_settlement_paid'),
+    path('trip/<int:trip_id>/settlement/claim-paid/', views.settlement_claim_paid, name='settlement_claim_paid'),
+    path('trip/<int:trip_id>/settlement/pending/<int:payment_id>/', views.settlement_pending_action, name='settlement_pending_action'),
+    path('trip/<int:trip_id>/settlement/qr/', views.settlement_qr, name='settlement_qr'),
+    path('trip/<int:trip_id>/upi-id/', views.set_upi_id, name='set_upi_id'),
     path('trip/<int:trip_id>/export-pdf/', views.export_expenses_pdf, name='export_expenses_pdf'),
     # ✅ NEW — Spending Heatmap Analytics
     path('trip/<int:trip_id>/analytics/', views.spending_heatmap, name='spending_heatmap'),

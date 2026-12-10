@@ -269,6 +269,13 @@
           </form>
           {% endif %}
         </div>
+        <form method="POST" action="{% url 'set_upi_id' trip.id %}" class="link-form">
+          {% csrf_token %}
+          <input type="hidden" name="member_id" value="{{ m.id }}">
+          <input type="hidden" name="next" value="manage_access">
+          <input type="text" name="upi_id" value="{{ m.upi_id }}" placeholder="UPI ID (name@bank)" autocomplete="off" autocapitalize="off">
+          <button type="submit" class="btn-sm ghost">Save UPI</button>
+        </form>
         {% if not m.user %}
         <form method="POST" class="link-form">
           {% csrf_token %}

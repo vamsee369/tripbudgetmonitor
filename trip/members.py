@@ -152,7 +152,15 @@ def link_member(trip, member, user, permission="view"):
         ensure_access(trip, user, permission)
         member.user = user
         member.linked_at = timezone.now()
-        member.save(update_fields=["user", "linked_at"])
+        fields = ["user", "linked_at"]
+        if not member.upi_id:
+            # Reuse the UPI ID this person already saved on another trip.
+            known = (TripMember.objects.filter(user=user).exclude(upi_id="")
+                     .order_by("-updated_at").values_list("upi_id", flat=True).first())
+            if known:
+                member.upi_id = known
+                fields.append("upi_id")
+        member.save(update_fields=fields)
     return member
 
 

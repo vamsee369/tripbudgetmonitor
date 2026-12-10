@@ -103,6 +103,22 @@
   </div>
 {% else %}
 
+  {% if to_confirm %}
+  <div class="card" style="border:2px solid #fcd34d;">
+    <h2>⏳ Waiting for your confirmation</h2>
+    <p class="hint">These people say they've paid you. Check your UPI app or cash, then confirm.</p>
+    {% for p in to_confirm %}
+      <div class="line">
+        <div><div class="who">{{ p.from_person }} · ₹{{ p.amount }}</div><div class="meta">{{ p.created_at|date:"d M, h:i A" }}</div></div>
+        <div style="display:flex;gap:6px;">
+          <form method="POST" action="{% url 'settlement_pending_action' trip.id p.id %}">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button class="btn-sm" type="submit">Got it</button></form>
+          <form method="POST" action="{% url 'settlement_pending_action' trip.id p.id %}">{% csrf_token %}<input type="hidden" name="action" value="reject"><button class="btn-sm" style="background:var(--red-lt);color:#991b1b;" type="submit">Not received</button></form>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <div class="card">
     <div class="net {% if net < 0 %}owe{% elif net > 0 %}owed{% else %}even{% endif %}">
       {% if net < 0 %}
@@ -129,7 +145,10 @@
     {% for t in i_owe %}
       <div class="line">
         <div><div class="who">{{ t.to_person }}</div></div>
-        <div class="amt-red">₹{{ t.amount }}</div>
+        <div style="display:flex;align-items:center;gap:10px;">
+          <a href="{% url 'settlement' trip.id %}" class="tag" style="text-decoration:none;margin:0;">Pay →</a>
+          <div class="amt-red">₹{{ t.amount }}</div>
+        </div>
       </div>
     {% endfor %}
   </div>
@@ -146,6 +165,34 @@
     {% endfor %}
   </div>
   {% endif %}
+
+  {% if waiting_on %}
+  <div class="card">
+    <h2>🕓 Waiting for them to confirm</h2>
+    {% for p in waiting_on %}
+      <div class="line">
+        <div><div class="who">You → {{ p.to_person }}</div><div class="meta">Marked paid {{ p.created_at|date:"d M, h:i A" }}</div></div>
+        <div style="font-weight:800;">₹{{ p.amount }}</div>
+      </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>💳 My UPI ID</h2>
+    <p class="hint">Friends who owe you will see a one-tap UPI payment and a QR code. Only you, the person paying you and the trip owner can see it.</p>
+    <form method="POST" action="{% url 'set_upi_id' trip.id %}" style="display:flex;gap:8px;flex-wrap:wrap;">
+      {% csrf_token %}
+      <input type="hidden" name="member_id" value="{{ me.id }}">
+      <input type="hidden" name="next" value="my_balance">
+      <input type="text" name="upi_id" value="{{ me.upi_id }}" placeholder="yourname@bank" autocomplete="off" autocapitalize="off"
+             style="flex:1 1 180px;padding:11px 12px;border:1.5px solid var(--border);border-radius:10px;font-size:.9rem;">
+      <button type="submit" class="btn-sm">Save</button>
+      <label style="flex-basis:100%;font-size:.78rem;color:var(--muted);display:flex;gap:6px;align-items:center;">
+        <input type="checkbox" name="apply_all" checked> Use this on all my trips
+      </label>
+    </form>
+  </div>
 
   <div class="card">
     <h2>🧾 Your share of each split</h2>

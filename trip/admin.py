@@ -62,8 +62,8 @@ class SplitBillAdmin(admin.ModelAdmin):
 
 @admin.register(SettlementPayment)
 class SettlementPaymentAdmin(admin.ModelAdmin):
-    list_display = ('trip', 'from_person', 'to_person', 'amount', 'created_at')
-    list_filter = ('trip',)
+    list_display = ('trip', 'from_person', 'to_person', 'amount', 'status', 'created_at')
+    list_filter = ('status', 'trip')
     search_fields = ('from_person', 'to_person')
 
 

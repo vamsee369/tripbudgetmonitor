@@ -8,7 +8,8 @@ from django.shortcuts import render, get_object_or_404, redirect
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
-from django.http import JsonResponse, HttpResponse
+from django.http import Http404, JsonResponse, HttpResponse
+from urllib.parse import urlencode
 from io import BytesIO
 
 from django.db import models as db_models
@@ -25,6 +26,7 @@ from .models import (
 from . import members as members_svc
 from .budget_utils import alert_for_pct
 from .budget_service import budget_overview, save_budget_form, CATEGORY_ORDER
+from .upi_utils import UpiError, build_upi_link, clean_vpa, qr_svg
 from .settlement_utils import (
     SplitError, to_decimal, canonical_name, build_split_entries,
     compute_balances, connections, simplify, validate_payment,
@@ -1035,6 +1037,9 @@ def my_balance(request, trip_id):
                         "when": sp.created_at,
                     })
         my_payments = [p for p in payments if me.name in (p.from_person, p.to_person)]
+        pending = _pending_payments(trip)
+        to_confirm = [p for p in pending if p.to_person == me.name]
+        waiting_on = [p for p in pending if p.from_person == me.name]
         paid_total = sum(
             (e.amount for e in Expense.objects.filter(trip=trip, paid_by=me.name)), Decimal("0")
         )
@@ -1044,6 +1049,7 @@ def my_balance(request, trip_id):
             "total_owe": sum((t["amount"] for t in i_owe), Decimal("0")),
             "total_owed": sum((t["amount"] for t in owed_to_me), Decimal("0")),
             "shares": shares, "my_payments": my_payments, "paid_total": paid_total,
+            "to_confirm": to_confirm, "waiting_on": waiting_on,
         })
     return render(request, "trip/my_balance.html", ctx)
 
@@ -1353,8 +1359,53 @@ def split_bill(request, trip_id):
 
 def _trip_balances(trip):
     splits   = SplitBill.objects.filter(trip=trip).prefetch_related("entries")
-    payments = SettlementPayment.objects.filter(trip=trip)
+    # Only CONFIRMED payments change balances; "I've paid" claims stay pending
+    # until the receiver (or the owner) confirms them.
+    payments = SettlementPayment.objects.filter(trip=trip, status="confirmed")
     return splits, payments, compute_balances(splits, payments)
+
+
+def _pending_payments(trip):
+    return list(SettlementPayment.objects.filter(trip=trip, status="pending")
+                .select_related("marked_by").order_by("created_at"))
+
+
+def _can_see_upi(me, owner, from_person, to_person):
+    """UPI IDs are only shown to the people in the payment and the trip owner."""
+    return bool(owner or (me and me.name in (from_person, to_person)))
+
+
+def _transaction_rows(trip, transactions, pending, me, owner):
+    """The suggested payments, enriched with UPI links and any pending claims."""
+    members = {m.name: m for m in trip.members.all()}
+    rows = []
+    for i, t in enumerate(transactions, 1):
+        payee = members.get(t["to_person"])
+        vpa = payee.upi_id if payee else ""
+        mine = [p for p in pending if p.from_person == t["from_person"] and p.to_person == t["to_person"]]
+        claimed = sum((p.amount for p in mine), Decimal("0"))
+        to_pay = t["amount"] - claimed
+        is_payer = bool(me and me.name == t["from_person"])
+        row = dict(t, idx=i, pending=mine, claimed=claimed,
+                   to_pay=to_pay if to_pay > 0 else Decimal("0"),
+                   is_payer=is_payer, has_vpa=bool(vpa), upi_link=None, qr_url=None,
+                   payee_linked=bool(payee and payee.user_id))
+        if is_payer and vpa and to_pay > 0:
+            row["upi_link"] = build_upi_link(vpa, t["to_person"], to_pay, f"{trip.name} settlement")
+            row["qr_url"] = reverse("settlement_qr", args=[trip.id]) + "?" + urlencode(
+                {"from": t["from_person"], "to": t["to_person"]})
+        rows.append(row)
+    return rows
+
+
+def _pending_rows(pending, me, user, owner):
+    rows = []
+    for p in pending:
+        is_receiver = bool(me and me.name == p.to_person)
+        is_payer = p.marked_by_id == user.id or bool(me and me.name == p.from_person)
+        rows.append({"p": p, "can_resolve": is_receiver or owner, "can_withdraw": is_payer or owner,
+                     "is_receiver": is_receiver})
+    return rows
 
 
 @login_required
@@ -1362,13 +1413,155 @@ def settlement(request, trip_id):
     trip = get_object_or_404(Trip, id=trip_id)
     if not user_can_view(trip, request.user):
         raise PermissionDenied("You don't have access to this trip.")
+    members_svc.ensure_members(trip)
     splits, payments, net = _trip_balances(trip)
+    me = members_svc.member_for_user(trip, request.user)
+    owner = is_trip_owner(trip, request.user)
+    pending = _pending_payments(trip)
+    transactions = simplify(net, connections(splits, payments))
 
     return render(request, "trip/settlement.html", {
-        "trip": trip, "splits": splits, "net": net, "transactions": simplify(net, connections(splits, payments)),
+        "trip": trip, "splits": splits, "net": net, "transactions": transactions,
+        "rows": _transaction_rows(trip, transactions, pending, me, owner),
+        "pending_rows": _pending_rows(pending, me, request.user, owner),
         "payments": payments, "can_edit": user_can_edit(trip, request.user),
-        "my_member": members_svc.member_for_user(trip, request.user),
+        "my_member": me, "is_owner": owner,
     })
+
+
+@login_required
+def settlement_qr(request, trip_id):
+    """SVG QR code for one suggested payment (payer, payee and the owner only)."""
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not user_can_view(trip, request.user):
+        raise PermissionDenied("You don't have access to this trip.")
+    splits, payments, net = _trip_balances(trip)
+    frm = canonical_name(request.GET.get("from"), net.keys())
+    to = canonical_name(request.GET.get("to"), net.keys())
+    t = next((x for x in simplify(net, connections(splits, payments))
+              if x["from_person"] == frm and x["to_person"] == to), None)
+    if t is None:
+        raise Http404("No such payment.")
+    me = members_svc.member_for_user(trip, request.user)
+    if not _can_see_upi(me, is_trip_owner(trip, request.user), frm, to):
+        raise PermissionDenied("You can't see this payment's UPI details.")
+    payee = trip.members.filter(name=to).first()
+    claimed = sum((p.amount for p in _pending_payments(trip)
+                   if p.from_person == frm and p.to_person == to), Decimal("0"))
+    amount = t["amount"] - claimed
+    if not payee or not payee.upi_id or amount <= 0:
+        raise Http404("Nothing to pay.")
+    svg = qr_svg(build_upi_link(payee.upi_id, to, amount, f"{trip.name} settlement"))
+    if svg is None:
+        return HttpResponse("QR codes aren't available on this server.", status=503, content_type="text/plain")
+    resp = HttpResponse(svg, content_type="image/svg+xml")
+    resp["Cache-Control"] = "private, no-store"
+    return resp
+
+
+@login_required
+def settlement_claim_paid(request, trip_id):
+    """The payer says 'I've paid' -> a PENDING payment the receiver must confirm."""
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not user_can_view(trip, request.user):
+        raise PermissionDenied("You don't have access to this trip.")
+    if request.method == "POST":
+        me = members_svc.member_for_user(trip, request.user)
+        try:
+            if me is None:
+                raise SplitError("Your account isn't linked to a name on this trip yet. Ask the trip owner to link you.")
+            amount = to_decimal(request.POST.get("amount"), "Amount")
+            with transaction.atomic():
+                Trip.objects.select_for_update().get(pk=trip.pk)
+                _, _, net = _trip_balances(trip)
+                to_person = canonical_name(request.POST.get("to_person"), net.keys())
+                if not to_person:
+                    raise SplitError("Unknown person in this payment.")
+                amount = validate_payment(net, me.name, to_person, amount)
+                already = sum((p.amount for p in _pending_payments(trip)
+                               if p.from_person == me.name and p.to_person == to_person), Decimal("0"))
+                limit = min(-net.get(me.name, Decimal(0)), net.get(to_person, Decimal(0)))
+                if amount + already > limit:
+                    raise SplitError(f"You've already told us about ₹{already} paid to {to_person} that "
+                                     f"they haven't confirmed yet.")
+                SettlementPayment.objects.create(
+                    trip=trip, from_person=me.name, to_person=to_person, amount=amount,
+                    status="pending", marked_by=request.user,
+                )
+            messages.success(request, f"Marked ₹{amount} as paid to {to_person}. They'll need to confirm it.")
+        except SplitError as exc:
+            messages.error(request, str(exc))
+    return redirect("settlement", trip_id=trip.id)
+
+
+@login_required
+def settlement_pending_action(request, trip_id, payment_id):
+    """confirm / reject (receiver or owner) or withdraw (payer or owner) a pending payment."""
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not user_can_view(trip, request.user):
+        raise PermissionDenied("You don't have access to this trip.")
+    pay = get_object_or_404(SettlementPayment, id=payment_id, trip=trip, status="pending")
+    me = members_svc.member_for_user(trip, request.user)
+    owner = is_trip_owner(trip, request.user)
+    is_receiver = bool(me and me.name == pay.to_person)
+    is_payer = pay.marked_by_id == request.user.id or bool(me and me.name == pay.from_person)
+    action = request.POST.get("action")
+
+    if request.method == "POST":
+        if action in ("confirm", "reject") and not (is_receiver or owner):
+            raise PermissionDenied("Only the person being paid (or the trip owner) can do that.")
+        if action == "withdraw" and not (is_payer or owner):
+            raise PermissionDenied("Only the person who paid (or the trip owner) can withdraw this.")
+        if action not in ("confirm", "reject", "withdraw"):
+            return redirect("settlement", trip_id=trip.id)
+
+        if action == "confirm":
+            try:
+                with transaction.atomic():
+                    Trip.objects.select_for_update().get(pk=trip.pk)
+                    pay = SettlementPayment.objects.select_for_update().get(pk=pay.pk)
+                    if pay.status != "pending":
+                        raise SplitError("That payment was already handled.")
+                    _, _, net = _trip_balances(trip)
+                    validate_payment(net, pay.from_person, pay.to_person, pay.amount)
+                    pay.status = "confirmed"
+                    pay.confirmed_by = request.user
+                    pay.confirmed_at = timezone.now()
+                    pay.save(update_fields=["status", "confirmed_by", "confirmed_at"])
+                messages.success(request, f"Confirmed: {pay.from_person} paid ₹{pay.amount} to {pay.to_person}.")
+            except SplitError as exc:
+                messages.error(request, f"Couldn't confirm this: {exc} You can mark it as not received instead.")
+        else:
+            pay.delete()
+            messages.success(request, "Payment claim removed." if action == "withdraw"
+                             else "Marked as not received - the amount is still due.")
+    return redirect("settlement", trip_id=trip.id)
+
+
+@login_required
+def set_upi_id(request, trip_id):
+    """Save a member's UPI ID. Allowed for the linked user themselves and the trip owner."""
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not user_can_view(trip, request.user):
+        raise PermissionDenied("You don't have access to this trip.")
+    back = request.POST.get("next") if request.POST.get("next") in ("my_balance", "manage_access", "settlement") else "my_balance"
+    if request.method == "POST":
+        member = get_object_or_404(TripMember, id=request.POST.get("member_id"), trip=trip)
+        if not (is_trip_owner(trip, request.user) or member.user_id == request.user.id):
+            raise PermissionDenied("You can only change your own UPI ID.")
+        raw = request.POST.get("upi_id", "").strip()
+        try:
+            vpa = clean_vpa(raw) if raw else ""
+        except UpiError as exc:
+            messages.error(request, str(exc))
+            return redirect(back, trip_id=trip.id)
+        member.upi_id = vpa
+        member.save(update_fields=["upi_id", "updated_at"])
+        if vpa and request.POST.get("apply_all") == "on" and member.user_id == request.user.id:
+            TripMember.objects.filter(user=request.user).exclude(pk=member.pk).update(
+                upi_id=vpa, updated_at=timezone.now())
+        messages.success(request, f"UPI ID saved for {member.name}." if vpa else f"UPI ID removed for {member.name}.")
+    return redirect(back, trip_id=trip.id)
 
 
 @login_required
@@ -1785,7 +1978,7 @@ def activity_feed(request, trip_id):
         })
 
     # Settlements
-    for pay in SettlementPayment.objects.filter(trip=trip).order_by('-created_at')[:20]:
+    for pay in SettlementPayment.objects.filter(trip=trip, status='confirmed').order_by('-created_at')[:20]:
         ist_dt = pay.created_at.astimezone(IST)
         activities.append({
             "type":    "settlement",

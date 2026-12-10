@@ -358,9 +358,70 @@
       {% if my_member %}Show only what <u>I</u> owe or am owed ({{ my_member.name }}){% else %}See my own “you owe / you are owed” view{% endif %}</span>
     <span>→</span>
   </a>
+  {% if my_member and not my_member.upi_id %}
+  <a href="{% url 'my_balance' trip.id %}" style="display:block;text-decoration:none;font-size:.8rem;font-weight:600;color:#92400e;background:#fef3c7;padding:10px 14px;border-radius:12px;margin-bottom:14px;">
+    💡 Add your UPI ID so friends can pay you in one tap →
+  </a>
+  {% endif %}
+
+  <style>
+    .upi-panel { margin:-4px 0 14px; padding:12px 14px; background:var(--accent-lt); border:1.5px solid var(--accent-md); border-radius:14px; }
+    .upi-actions { display:flex; gap:8px; flex-wrap:wrap; }
+    .upi-btn { display:inline-flex; align-items:center; gap:6px; background:var(--accent); color:#fff !important; text-decoration:none; padding:10px 16px; border-radius:11px; font-size:.84rem; font-weight:700; }
+    .upi-ghost { background:#fff; color:var(--accent); border:1.5px solid var(--accent-md); padding:9px 14px; border-radius:11px; font-size:.82rem; font-weight:700; cursor:pointer; }
+    .upi-note { font-size:.8rem; color:#92400e; margin-bottom:8px; line-height:1.45; }
+    .upi-note a { color:var(--accent); font-weight:700; }
+    .upi-claim { margin-top:8px; }
+    .upi-qr { margin-top:12px; text-align:center; }
+    .upi-qr img { width:200px; height:200px; background:#fff; padding:8px; border-radius:12px; }
+    .upi-hint { font-size:.74rem; color:var(--muted); margin-top:6px; }
+    .pend-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid var(--border); }
+    .pend-row:last-child { border-bottom:none; }
+    .pend-sub { font-size:.74rem; color:var(--muted); margin-top:3px; }
+    .pend-actions { display:flex; gap:6px; }
+  </style>
 
   <!-- Who Owes Whom -->
   <div class="section-label">Who Owes Whom</div>
+  {% if pending_rows %}
+  <div class="section-label">Waiting for confirmation</div>
+  <div class="card">
+    <div class="card-header">
+      <div class="card-icon" style="background:#fef3c7;">⏳</div>
+      <div>
+        <div class="card-title">Payments to confirm</div>
+        <div class="card-sub">Counted in the balances only after the person who was paid confirms</div>
+      </div>
+    </div>
+    {% for pr in pending_rows %}
+    <div class="pend-row">
+      <div>
+        <div><strong>{{ pr.p.from_person }}</strong> → <strong>{{ pr.p.to_person }}</strong> · ₹{{ pr.p.amount }}</div>
+        <div class="pend-sub">Marked paid {{ pr.p.created_at|date:"d M, h:i A" }}{% if pr.p.marked_by %} by @{{ pr.p.marked_by.username }}{% endif %}</div>
+      </div>
+      <div class="pend-actions">
+        {% if pr.can_resolve %}
+        <form method="post" action="{% url 'settlement_pending_action' trip.id pr.p.id %}" style="margin:0;">
+          {% csrf_token %}<input type="hidden" name="action" value="confirm">
+          <button type="submit" class="mark-btn"><i class="ti ti-check" style="font-size:.8rem;"></i> Got it</button>
+        </form>
+        <form method="post" action="{% url 'settlement_pending_action' trip.id pr.p.id %}" style="margin:0;">
+          {% csrf_token %}<input type="hidden" name="action" value="reject">
+          <button type="submit" class="mark-btn" style="background:var(--red-lt);border-color:#fca5a5;color:#991b1b;">Not received</button>
+        </form>
+        {% endif %}
+        {% if pr.can_withdraw and not pr.is_receiver %}
+        <form method="post" action="{% url 'settlement_pending_action' trip.id pr.p.id %}" style="margin:0;">
+          {% csrf_token %}<input type="hidden" name="action" value="withdraw">
+          <button type="submit" class="upi-ghost">Withdraw</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <div class="card">
     <div class="card-header">
       <div class="card-icon" style="background:var(--red-lt);">💸</div>
@@ -370,8 +431,8 @@
       </div>
     </div>
 
-    {% if transactions %}
-      {% for t in transactions %}
+    {% if rows %}
+      {% for t in rows %}
       <div class="txn" id="txn-{{ forloop.counter }}">
         <div class="txn-content" style="display:flex;align-items:center;gap:10px;flex:1;flex-wrap:wrap;">
           <span class="from"><i class="ti ti-user" style="font-size:.85rem;"></i>{{ t.from_person }}</span>
@@ -391,6 +452,34 @@
         </form>
         {% endif %}
       </div>
+      {% if t.is_payer or t.pending %}
+      <div class="upi-panel">
+        {% for p in t.pending %}
+          <div class="upi-note">⏳ ₹{{ p.amount }} marked as paid - waiting for {{ t.to_person }} to confirm.</div>
+        {% endfor %}
+        {% if t.is_payer and t.to_pay > 0 %}
+          {% if t.upi_link %}
+          <div class="upi-actions">
+            <a class="upi-btn" href="{{ t.upi_link }}"><i class="ti ti-brand-google-pay"></i> Pay ₹{{ t.to_pay }} with UPI</a>
+            <button type="button" class="upi-ghost" data-src="{{ t.qr_url }}" onclick="toggleQr(this)">Show QR</button>
+          </div>
+          <div class="upi-qr" hidden>
+            <img alt="UPI QR code: pay ₹{{ t.to_pay }} to {{ t.to_person }}" width="200" height="200">
+            <div class="upi-hint">Scan with any UPI app, pay, then tap “I've paid” below.</div>
+          </div>
+          {% elif not t.has_vpa %}
+          <div class="upi-note">{{ t.to_person }} hasn't added a UPI ID yet{% if is_owner %} - <a href="{% url 'manage_access' trip.id %}">add it in Manage Access</a>.{% elif t.payee_linked %}. Ask them to add it on their My Balance page.{% else %}. Ask the trip owner to add it.{% endif %}</div>
+          {% endif %}
+          <form method="post" action="{% url 'settlement_claim_paid' trip.id %}" class="upi-claim"
+                onsubmit="return confirm('Confirm you have paid ₹{{ t.to_pay }} to {{ t.to_person|escapejs }}?');">
+            {% csrf_token %}
+            <input type="hidden" name="to_person" value="{{ t.to_person }}">
+            <input type="hidden" name="amount" value="{{ t.to_pay }}">
+            <button type="submit" class="upi-ghost"><i class="ti ti-check"></i> I've paid ₹{{ t.to_pay }}</button>
+          </form>
+        {% endif %}
+      </div>
+      {% endif %}
       {% endfor %}
     {% else %}
       <div class="empty-state">
@@ -642,6 +731,20 @@ document.addEventListener('submit', function (e) {
   var b = f.querySelector('button[type=submit]');
   if (b) setTimeout(function () { b.disabled = true; b.style.opacity = '.6'; }, 0);
 });
+</script>
+<script>
+  function toggleQr(btn) {
+    var panel = btn.closest('.upi-panel');
+    var box = panel.querySelector('.upi-qr');
+    var img = box.querySelector('img');
+    if (box.hidden) {
+      if (!img.getAttribute('src')) {
+        img.onerror = function () { box.querySelector('.upi-hint').textContent = 'QR code unavailable right now - use the Pay button instead.'; img.style.display = 'none'; };
+        img.src = btn.dataset.src;
+      }
+      box.hidden = false; btn.textContent = 'Hide QR';
+    } else { box.hidden = true; btn.textContent = 'Show QR'; }
+  }
 </script>
 </body>
 </html>
