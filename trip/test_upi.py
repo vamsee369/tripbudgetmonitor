@@ -13,7 +13,7 @@ from django.utils import timezone
 from . import members as svc
 from .models import SettlementPayment, SplitBill, SplitEntry, Trip, TripCollaborator, TripMember
 from .test_budgets import VIEW_SETTINGS
-from .upi_utils import UpiError, build_upi_link, clean_vpa, format_amount, qr_svg
+from .upi_utils import UpiError, build_app_links, build_upi_link, clean_utr, clean_vpa, format_amount, qr_svg
 from .views import _trip_balances
 
 
@@ -53,6 +53,22 @@ class UpiUtilsTests(SimpleTestCase):
 
     def test_blank_name_falls_back_to_the_id(self):
         self.assertIn("pn=ravi&", build_upi_link("ravi@okicici", "", 5))
+
+    def test_utr_is_optional_and_must_be_12_digits(self):
+        self.assertEqual(clean_utr(""), "")
+        self.assertEqual(clean_utr(None), "")
+        self.assertEqual(clean_utr(" 4012 3456 7890 "), "401234567890")
+        for bad in ("12345", "1234567890123", "40123456789a", "T2412011234567890"):
+            with self.assertRaises(UpiError, msg=bad):
+                clean_utr(bad)
+
+    def test_app_links_reuse_the_same_query(self):
+        link = build_upi_link("ravi@okicici", "Ravi", D("300"), "Goa")
+        apps = dict((k, u) for k, _, u in build_app_links(link))
+        query = link.split("?", 1)[1]
+        self.assertEqual(apps["gpay"], "gpay://upi/pay?" + query)
+        self.assertEqual(apps["phonepe"], "phonepe://pay?" + query)
+        self.assertEqual(apps["paytm"], "paytmmp://pay?" + query)
 
     def test_qr_is_an_svg(self):
         svg = qr_svg("upi://pay?pa=ravi@okicici&am=1.00")
@@ -234,6 +250,54 @@ class SettlementFlowTests(TestCase):
     def qr(self, user, **params):
         self.as_user(user)
         return self.client.get(reverse("settlement_qr", args=[self.trip.id]), params)
+
+    # ── device-aware panel, return prompt, UTR ───────────────────────────────
+    def test_payer_page_has_app_buttons_copy_buttons_and_return_prompt(self):
+        html = self.as_user(self.anil_u).get(self.page).content.decode()
+        for needle in ("gpay://upi/pay?", "phonepe://pay?", "paytmmp://pay?", "upi-return",
+                       'data-copy="ravi@okicici"', 'data-copy="300.00"', "visibilitychange"):
+            self.assertIn(needle, html, needle)
+
+    def test_page_loader_ignores_upi_scheme_links(self):
+        # The full-screen "Navigating..." overlay must not appear for upi:// / gpay:// links,
+        # otherwise it covers the page and stays there when the payer returns.
+        html = self.as_user(self.anil_u).get(self.page).content.decode()
+        self.assertIn("a.protocol !== 'http:'", html)
+        self.assertIn("visibilityState === 'visible') loader.style.display = 'none'", html)
+
+    def test_nobody_else_gets_the_upi_id_or_app_links(self):
+        for user in (self.ravi_u, self.stranger):
+            html = self.as_user(user).get(self.page).content.decode()
+            self.assertNotIn("gpay://upi/pay?", html)
+            self.assertNotIn("pa=ravi", html)
+            self.assertNotIn("ravi@okicici", html)
+
+    def test_claim_saves_a_valid_utr_and_receiver_sees_it(self):
+        self.as_user(self.anil_u)
+        self.client.post(self.claim, {"to_person": "Ravi", "amount": "300", "utr": "4012 3456 7890"})
+        pay = SettlementPayment.objects.get()
+        self.assertEqual((pay.status, pay.utr), ("pending", "401234567890"))
+        resp = self.as_user(self.ravi_u).get(reverse("my_balance", args=[self.trip.id]))
+        self.assertContains(resp, "401234567890")
+        self.assertContains(self.client.get(self.page), "401234567890")
+
+    def test_claim_without_utr_still_works(self):
+        self.claim_as_anil("300")
+        self.assertEqual(SettlementPayment.objects.get().utr, "")
+
+    def test_bad_utr_is_rejected_and_nothing_is_created(self):
+        self.as_user(self.anil_u)
+        resp = self.client.post(self.claim, {"to_person": "Ravi", "amount": "300", "utr": "abc"}, follow=True)
+        self.assertContains(resp, "12 digits")
+        self.assertEqual(SettlementPayment.objects.count(), 0)
+
+    def test_same_utr_cannot_be_reused_on_a_trip(self):
+        self.claim_as_anil("100")
+        SettlementPayment.objects.update(utr="401234567890")
+        self.as_user(self.anil_u)
+        resp = self.client.post(self.claim, {"to_person": "Ravi", "amount": "100", "utr": "401234567890"}, follow=True)
+        self.assertContains(resp, "already used")
+        self.assertEqual(SettlementPayment.objects.count(), 1)
 
     def test_qr_for_the_payer(self):
         resp = self.qr(self.anil_u, **{"from": "Anil", "to": "Ravi"})

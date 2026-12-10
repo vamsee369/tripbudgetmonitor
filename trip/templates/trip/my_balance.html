@@ -109,7 +109,7 @@
     <p class="hint">These people say they've paid you. Check your UPI app or cash, then confirm.</p>
     {% for p in to_confirm %}
       <div class="line">
-        <div><div class="who">{{ p.from_person }} · ₹{{ p.amount }}</div><div class="meta">{{ p.created_at|date:"d M, h:i A" }}</div></div>
+        <div><div class="who">{{ p.from_person }} · ₹{{ p.amount }}</div><div class="meta">{{ p.created_at|date:"d M, h:i A" }}{% if p.utr %} · UTR <strong>{{ p.utr }}</strong>{% endif %}</div></div>
         <div style="display:flex;gap:6px;">
           <form method="POST" action="{% url 'settlement_pending_action' trip.id p.id %}">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button class="btn-sm" type="submit">Got it</button></form>
           <form method="POST" action="{% url 'settlement_pending_action' trip.id p.id %}">{% csrf_token %}<input type="hidden" name="action" value="reject"><button class="btn-sm" style="background:var(--red-lt);color:#991b1b;" type="submit">Not received</button></form>

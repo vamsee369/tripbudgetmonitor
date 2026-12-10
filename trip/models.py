@@ -272,6 +272,9 @@ class SettlementPayment(models.Model):
     marked_by    = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     confirmed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
     confirmed_at = models.DateTimeField(null=True, blank=True)
+    # Optional 12-digit UPI reference (UTR/RRN) the payer typed in. Evidence for the
+    # receiver, not proof: nothing here verifies it with the bank.
+    utr          = models.CharField(max_length=12, blank=True, default="")
 
     class Meta:
         ordering = ["-created_at"]

@@ -26,7 +26,7 @@ from .models import (
 from . import members as members_svc
 from .budget_utils import alert_for_pct
 from .budget_service import budget_overview, save_budget_form, CATEGORY_ORDER
-from .upi_utils import UpiError, build_upi_link, clean_vpa, qr_svg
+from .upi_utils import UpiError, build_app_links, build_upi_link, clean_utr, clean_vpa, qr_svg
 from .settlement_utils import (
     SplitError, to_decimal, canonical_name, build_split_entries,
     compute_balances, connections, simplify, validate_payment,
@@ -1389,9 +1389,11 @@ def _transaction_rows(trip, transactions, pending, me, owner):
         row = dict(t, idx=i, pending=mine, claimed=claimed,
                    to_pay=to_pay if to_pay > 0 else Decimal("0"),
                    is_payer=is_payer, has_vpa=bool(vpa), upi_link=None, qr_url=None,
-                   payee_linked=bool(payee and payee.user_id))
+                   app_links=[], vpa="", payee_linked=bool(payee and payee.user_id))
         if is_payer and vpa and to_pay > 0:
             row["upi_link"] = build_upi_link(vpa, t["to_person"], to_pay, f"{trip.name} settlement")
+            row["app_links"] = build_app_links(row["upi_link"])
+            row["vpa"] = vpa  # only ever set for the payer, who already gets it inside the link/QR
             row["qr_url"] = reverse("settlement_qr", args=[trip.id]) + "?" + urlencode(
                 {"from": t["from_person"], "to": t["to_person"]})
         rows.append(row)
@@ -1471,9 +1473,15 @@ def settlement_claim_paid(request, trip_id):
             if me is None:
                 raise SplitError("Your account isn't linked to a name on this trip yet. Ask the trip owner to link you.")
             amount = to_decimal(request.POST.get("amount"), "Amount")
+            try:
+                utr = clean_utr(request.POST.get("utr"))
+            except UpiError as exc:
+                raise SplitError(str(exc))
             with transaction.atomic():
                 Trip.objects.select_for_update().get(pk=trip.pk)
                 _, _, net = _trip_balances(trip)
+                if utr and SettlementPayment.objects.filter(trip=trip, utr=utr).exists():
+                    raise SplitError("That UPI reference number was already used for another payment on this trip.")
                 to_person = canonical_name(request.POST.get("to_person"), net.keys())
                 if not to_person:
                     raise SplitError("Unknown person in this payment.")
@@ -1486,7 +1494,7 @@ def settlement_claim_paid(request, trip_id):
                                      f"they haven't confirmed yet.")
                 SettlementPayment.objects.create(
                     trip=trip, from_person=me.name, to_person=to_person, amount=amount,
-                    status="pending", marked_by=request.user,
+                    status="pending", marked_by=request.user, utr=utr,
                 )
             messages.success(request, f"Marked ₹{amount} as paid to {to_person}. They'll need to confirm it.")
         except SplitError as exc:

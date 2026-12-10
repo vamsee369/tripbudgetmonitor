@@ -27,6 +27,16 @@ def clean_vpa(raw):
     return vpa
 
 
+def clean_utr(raw):
+    """The optional UPI reference number: '' if blank, else exactly 12 digits (spaces ignored)."""
+    utr = re.sub(r"[\s-]", "", raw or "")
+    if not utr:
+        return ""
+    if not re.fullmatch(r"\d{12}", utr):
+        raise UpiError("The UPI reference number (UTR) is 12 digits. Leave it blank if you can't find it.")
+    return utr
+
+
 def format_amount(amount):
     try:
         value = Decimal(str(amount)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
@@ -51,6 +61,22 @@ def build_upi_link(vpa, payee_name, amount, note=""):
     if note:
         parts.append(("tn", note))
     return "upi://pay?" + "&".join(f"{k}={quote(v, safe='@')}" for k, v in parts)
+
+
+# App-specific schemes. iOS has no app chooser for the generic upi:// scheme, so these
+# let the payer pick the app directly. They take the same query string as upi://pay.
+# (gpay/phonepe/paytmmp are the schemes those apps register; they are not an NPCI standard.)
+_APP_SCHEMES = (
+    ("gpay", "Google Pay", "gpay://upi/pay"),
+    ("phonepe", "PhonePe", "phonepe://pay"),
+    ("paytm", "Paytm", "paytmmp://pay"),
+)
+
+
+def build_app_links(upi_link):
+    """[(key, label, url)] for each app, derived from a link made by build_upi_link()."""
+    query = upi_link.split("?", 1)[1]
+    return [(key, label, f"{base}?{query}") for key, label, base in _APP_SCHEMES]
 
 
 def qr_svg(data):

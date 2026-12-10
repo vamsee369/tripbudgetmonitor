@@ -375,6 +375,14 @@
     .upi-qr { margin-top:12px; text-align:center; }
     .upi-qr img { width:200px; height:200px; background:#fff; padding:8px; border-radius:12px; }
     .upi-hint { font-size:.74rem; color:var(--muted); margin-top:6px; }
+    .upi-apps, .upi-desk { margin-top:8px; }
+    .upi-apps { display:flex; gap:8px; flex-wrap:wrap; }
+    .upi-app { text-decoration:none; }
+    .upi-utr { width:100%; max-width:300px; padding:9px 12px; border:1.5px solid var(--accent-md); border-radius:11px; font-size:.84rem; margin:0 8px 8px 0; box-sizing:border-box; }
+    .upi-return { margin-top:12px; padding:12px; background:#fff; border:2px solid var(--accent); border-radius:12px; }
+    .upi-return-q { font-weight:800; font-size:.92rem; margin-bottom:8px; }
+    .upi-pay.flash { animation: upiflash 1.2s ease 1; }
+    @keyframes upiflash { 0%,100% { box-shadow:none; } 40% { box-shadow:0 0 0 4px var(--accent-md); } }
     .pend-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; padding:12px 0; border-bottom:1px solid var(--border); }
     .pend-row:last-child { border-bottom:none; }
     .pend-sub { font-size:.74rem; color:var(--muted); margin-top:3px; }
@@ -397,7 +405,7 @@
     <div class="pend-row">
       <div>
         <div><strong>{{ pr.p.from_person }}</strong> → <strong>{{ pr.p.to_person }}</strong> · ₹{{ pr.p.amount }}</div>
-        <div class="pend-sub">Marked paid {{ pr.p.created_at|date:"d M, h:i A" }}{% if pr.p.marked_by %} by @{{ pr.p.marked_by.username }}{% endif %}</div>
+        <div class="pend-sub">Marked paid {{ pr.p.created_at|date:"d M, h:i A" }}{% if pr.p.marked_by %} by @{{ pr.p.marked_by.username }}{% endif %}{% if pr.p.utr %} · UTR <strong>{{ pr.p.utr }}</strong>{% endif %}</div>
       </div>
       <div class="pend-actions">
         {% if pr.can_resolve %}
@@ -459,23 +467,53 @@
         {% endfor %}
         {% if t.is_payer and t.to_pay > 0 %}
           {% if t.upi_link %}
-          <div class="upi-actions">
-            <a class="upi-btn" href="{{ t.upi_link }}"><i class="ti ti-brand-google-pay"></i> Pay ₹{{ t.to_pay }} with UPI</a>
-            <button type="button" class="upi-ghost" data-src="{{ t.qr_url }}" onclick="toggleQr(this)">Show QR</button>
-          </div>
-          <div class="upi-qr" hidden>
-            <img alt="UPI QR code: pay ₹{{ t.to_pay }} to {{ t.to_person }}" width="200" height="200">
-            <div class="upi-hint">Scan with any UPI app, pay, then tap “I've paid” below.</div>
+          <div class="upi-pay" data-to="{{ t.to_person }}" data-amount="{{ t.to_pay }}">
+            <div class="upi-actions">
+              {# Generic button: Android shows an app chooser. Hidden on desktop by JS (upi:// can't open there). #}
+              <a class="upi-btn upi-generic" href="{{ t.upi_link }}"><i class="ti ti-brand-google-pay"></i> Pay ₹{{ t.to_pay }} with UPI</a>
+              <button type="button" class="upi-ghost" data-src="{{ t.qr_url }}" onclick="toggleQr(this)">Show QR</button>
+            </div>
+            {# iOS has no app chooser for upi://, so offer each app directly. JS un-hides this on iPhone/iPad only. #}
+            <div class="upi-apps" hidden>
+              {% for key, label, url in t.app_links %}
+              <a class="upi-ghost upi-app" href="{{ url }}">{{ label }}</a>
+              {% endfor %}
+            </div>
+            {# Desktop: you can't tap-to-pay, so make paying from a phone easy. JS un-hides this on desktop only. #}
+            <div class="upi-desk" hidden>
+              <div class="upi-hint" style="margin:0 0 6px;">On a computer? Scan the QR below with any UPI app, or copy the details:</div>
+              <div class="upi-actions">
+                <button type="button" class="upi-ghost" data-copy="{{ t.vpa }}" onclick="copyText(this)">Copy UPI ID</button>
+                <button type="button" class="upi-ghost" data-copy="{{ t.to_pay }}" onclick="copyText(this)">Copy ₹{{ t.to_pay }}</button>
+              </div>
+              <div class="upi-hint">Pay to <strong>{{ t.vpa }}</strong></div>
+            </div>
+            <div class="upi-qr" hidden>
+              <img alt="UPI QR code: pay ₹{{ t.to_pay }} to {{ t.to_person }}" width="200" height="200">
+              <div class="upi-hint">Scan with any UPI app, pay, then tap “I've paid” below.</div>
+            </div>
+            {# Shown when the payer comes back to this tab after opening a UPI app. #}
+            <div class="upi-return" hidden role="alert">
+              <div class="upi-return-q">Did you pay ₹{{ t.to_pay }} to {{ t.to_person }}?</div>
+              <input type="text" class="upi-utr upi-return-utr" inputmode="numeric" autocomplete="off" maxlength="14"
+                     placeholder="UPI reference / UTR (optional, 12 digits)" aria-label="UPI reference number (optional)">
+              <div class="upi-actions">
+                <button type="button" class="upi-btn upi-return-yes" style="border:0;cursor:pointer;">Yes, I've paid</button>
+                <button type="button" class="upi-ghost upi-return-no">Not yet</button>
+              </div>
+            </div>
           </div>
           {% elif not t.has_vpa %}
           <div class="upi-note">{{ t.to_person }} hasn't added a UPI ID yet{% if is_owner %} - <a href="{% url 'manage_access' trip.id %}">add it in Manage Access</a>.{% elif t.payee_linked %}. Ask them to add it on their My Balance page.{% else %}. Ask the trip owner to add it.{% endif %}</div>
           {% endif %}
-          <form method="post" action="{% url 'settlement_claim_paid' trip.id %}" class="upi-claim"
-                onsubmit="return confirm('Confirm you have paid ₹{{ t.to_pay }} to {{ t.to_person|escapejs }}?');">
+          <form method="post" action="{% url 'settlement_claim_paid' trip.id %}" class="upi-claim" onsubmit="return confirmClaim(this);">
             {% csrf_token %}
             <input type="hidden" name="to_person" value="{{ t.to_person }}">
             <input type="hidden" name="amount" value="{{ t.to_pay }}">
+            <input type="text" name="utr" class="upi-utr" inputmode="numeric" autocomplete="off" maxlength="14"
+                   placeholder="UPI reference / UTR (optional)" aria-label="UPI reference number (optional)">
             <button type="submit" class="upi-ghost"><i class="ti ti-check"></i> I've paid ₹{{ t.to_pay }}</button>
+            <div class="upi-hint">The reference number is optional. It helps {{ t.to_person }} spot your payment in their bank app.</div>
           </form>
         {% endif %}
       </div>
@@ -508,6 +546,7 @@
         <span class="arrow"><i class="ti ti-arrow-right"></i></span>
         <span class="to"><i class="ti ti-user" style="font-size:.85rem;"></i>{{ p.to_person }}</span>
         <span class="amt">₹{{ p.amount }}</span>
+        {% if p.utr %}<span class="pend-sub" style="margin:0;">UTR {{ p.utr }}</span>{% endif %}
       </div>
       {% if can_edit %}
       <form method="post" action="{% url 'unmark_settlement_paid' trip.id p.id %}" style="margin:0;">
@@ -706,6 +745,9 @@ function toggleSplit(id) {
     if (!a) return;
     const href = a.getAttribute('href');
     if (!href || href.startsWith('#') || href.startsWith('http') || href.startsWith('mailto') || a.hasAttribute('download') || a.target === '_blank') return;
+    // upi://, gpay://, phonepe:// ... leave the site for another app; no page load follows, so a
+    // loader shown here would cover the page and never go away when the payer comes back.
+    if (a.protocol && a.protocol !== 'http:' && a.protocol !== 'https:') return;
     showLoader();
   });
 
@@ -719,6 +761,10 @@ function toggleSplit(id) {
   // hide loader if user presses back button
   window.addEventListener('pageshow', function (e) {
     if (e.persisted) loader.style.display = 'none';
+  });
+  // coming back from another app (e.g. a UPI app) must never leave the overlay up
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'visible') loader.style.display = 'none';
   });
 })();
 </script>
@@ -745,6 +791,92 @@ document.addEventListener('submit', function (e) {
       box.hidden = false; btn.textContent = 'Hide QR';
     } else { box.hidden = true; btn.textContent = 'Show QR'; }
   }
+
+  // Copy a value (UPI ID / amount) with a clipboard fallback for older browsers.
+  function copyText(btn) {
+    var text = btn.dataset.copy, label = btn.textContent;
+    function done(ok) { btn.textContent = ok ? 'Copied ✓' : 'Copy failed'; setTimeout(function () { btn.textContent = label; }, 1500); }
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(function () { done(true); }, function () { done(false); });
+    } else {
+      var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      var ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(ta); done(ok);
+    }
+  }
+
+  // The claim form asks "are you sure?" unless the payer already answered "Yes" on the return prompt.
+  function confirmClaim(form) {
+    if (form.dataset.skipConfirm) return true;
+    return confirm('Confirm you have paid ₹' + form.querySelector('[name=amount]').value + ' to ' + form.querySelector('[name=to_person]').value + '?');
+  }
+
+  // ── Device-aware payment buttons + "Did you pay?" prompt on return ───────────
+  // A plain upi:// link has no callback, so the server never learns the payment happened.
+  // Instead: remember that the payer tapped Pay, notice when they come back to this tab,
+  // and ask. The receiver still confirms; nothing is auto-verified.
+  (function () {
+    var KEY = 'upi-return-{{ trip.id }}';
+    var ua = navigator.userAgent || '';
+    var isIOS = /iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    var isMobile = isIOS || /Android/i.test(ua);
+
+    function load() { try { return JSON.parse(sessionStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
+    function save(v) { try { if (v) sessionStorage.setItem(KEY, JSON.stringify(v)); else sessionStorage.removeItem(KEY); } catch (e) {} }
+
+    function panels() { return Array.prototype.slice.call(document.querySelectorAll('.upi-pay')); }
+
+    function setup(pay) {
+      var generic = pay.querySelector('.upi-generic');
+      if (!isMobile) {
+        generic.hidden = true;                         // upi:// can't open on a computer
+        pay.querySelector('.upi-desk').hidden = false; // QR + copy buttons instead
+        var qrBtn = pay.querySelector('[data-src]');
+        if (qrBtn && pay.querySelector('.upi-qr').hidden) toggleQr(qrBtn);
+      } else if (isIOS) {
+        pay.querySelector('.upi-apps').hidden = false; // pick the app directly on iOS
+      }
+      // Tapping any pay link marks "left to pay".
+      pay.querySelectorAll('a[href]').forEach(function (a) {
+        a.addEventListener('click', function () {
+          save({to: pay.dataset.to, amount: pay.dataset.amount, left: false, at: Date.now()});
+        });
+      });
+      var form = pay.closest('.upi-panel').querySelector('.upi-claim');
+      var box = pay.querySelector('.upi-return');
+      pay.querySelector('.upi-return-no').addEventListener('click', function () { box.hidden = true; save(null); });
+      pay.querySelector('.upi-return-yes').addEventListener('click', function () {
+        var typed = pay.querySelector('.upi-return-utr').value.trim();
+        if (typed) form.querySelector('[name=utr]').value = typed;
+        form.dataset.skipConfirm = '1';
+        save(null);
+        if (form.requestSubmit) form.requestSubmit(); else form.submit();
+      });
+    }
+
+    function showPrompt() {
+      var st = load();
+      if (!st || !st.left || Date.now() - st.at > 30 * 60 * 1000) { if (st && Date.now() - st.at > 30 * 60 * 1000) save(null); return; }
+      var pay = panels().filter(function (p) { return p.dataset.to === st.to && p.dataset.amount === st.amount; })[0];
+      if (!pay) { save(null); return; }  // amount changed or already claimed
+      var box = pay.querySelector('.upi-return');
+      if (!box.hidden) return;
+      box.hidden = false;
+      pay.scrollIntoView({block: 'center', behavior: 'smooth'});
+      pay.classList.add('flash');
+    }
+
+    function markLeft() { var st = load(); if (st && !st.left) { st.left = true; save(st); } }
+
+    panels().forEach(setup);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'hidden') markLeft(); else showPrompt();
+    });
+    window.addEventListener('pagehide', markLeft);  // some mobile browsers discard the page instead
+    window.addEventListener('pageshow', showPrompt);
+    showPrompt();                                    // page was reloaded while the UPI app was open
+  })();
 </script>
 </body>
 </html>
