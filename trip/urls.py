@@ -42,6 +42,9 @@ urlpatterns = [
     path('offline/', views.offline_view, name='offline'),
     path('trip/<int:trip_id>/checklist/', views.trip_checklist, name='trip_checklist'),
     path('trip/<int:trip_id>/sync-offline-expense/', views.sync_offline_expense, name='sync_offline_expense'),
+    # Offline-first: connectivity/auth/CSRF probe + idempotent batch sync
+    path('offline-sync/ping/', views.offline_sync_ping, name='offline_sync_ping'),
+    path('offline-sync/expenses/', views.sync_offline_expenses, name='sync_offline_expenses'),
 
     # Feature 12: Location Map
     path('trip/<int:trip_id>/expense-map/', views.expense_map, name='expense_map'),

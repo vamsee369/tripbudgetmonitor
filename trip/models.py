@@ -193,6 +193,9 @@ class Expense(models.Model):
     # The day the money was actually spent (IST). created_at is only when the row
     # was entered, which differs for back-dated and offline-synced expenses.
     expense_date = models.DateField(default=expense_today, db_index=True)
+    # Client-generated UUID (offline-first sync). Lets the server recognise an
+    # expense it has already stored, so retries never create duplicates.
+    client_uuid = models.UUIDField(null=True, blank=True, unique=True, editable=False)
     # ✅ Timestamp — auto-set at creation, never changes
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)       # updates every save

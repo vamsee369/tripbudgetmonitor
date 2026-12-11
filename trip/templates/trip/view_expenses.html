@@ -655,7 +655,12 @@
 </div>
 
 <script>
-  const cards = Array.from(document.querySelectorAll('.expense-item'));
+  let cards = Array.from(document.querySelectorAll('.expense-item'));
+  // offline-sync.js injects 'Pending Sync' cards; re-read the list + re-apply filters/totals
+  window.addEventListener('tbm:pending-rendered', () => {
+    cards = Array.from(document.querySelectorAll('.expense-item'));
+    applyFilters();
+  });
   const activePills = new Set();
   let drawerOpen = false;
 
@@ -908,5 +913,6 @@
   });
 })();
 </script>
+<script src="{% static 'offline-sync.js' %}" defer></script>
 </body>
 </html>

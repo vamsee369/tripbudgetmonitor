@@ -336,8 +336,14 @@
   <div class="error-card">⚠️ {{ error }}</div>
   {% endif %}
 
+  <div id="offline-notice" style="display:none;margin-bottom:14px;padding:12px 16px;border-radius:12px;background:#fef3c7;border:1.5px solid #f59e0b;color:#92400e;font-size:.88rem;font-weight:600;line-height:1.45;">
+    📶 You are currently offline. Your expenses will be saved on this device and automatically synchronized when your internet connection is restored.
+  </div>
+
   <form method="POST" enctype="multipart/form-data" id="expense-form">
     {% csrf_token %}
+    <!-- idempotency key: filled in by JS on every page load (the page may be served from cache) -->
+    <input type="hidden" name="client_uuid" id="client-uuid" value=""/>
 
     <!-- ── Voice Input Bar ──────────────────────────── -->
     <div class="voice-bar" id="voice-bar">
@@ -988,142 +994,114 @@
 
 <script>
 (function () {
-  // ── Offline banner ────────────────────────────────────────────────────────
-  const offlineBanner = document.createElement('div');
-  offlineBanner.id = 'offline-banner';
-  offlineBanner.innerHTML = '📶 You\'re offline — expense will be saved and synced when you reconnect.';
-  Object.assign(offlineBanner.style, {
-    display:      'none',
-    position:     'fixed',
-    top:          '0',
-    left:         '0',
-    right:        '0',
-    zIndex:       '10000',
-    background:   '#f59e0b',
-    color:        '#1f2937',
-    textAlign:    'center',
-    padding:      '10px 16px',
-    fontWeight:   '600',
-    fontSize:     '0.88rem',
-    letterSpacing: '0.01em',
-  });
-  document.body.prepend(offlineBanner);
-
-  function updateBanner() {
-    offlineBanner.style.display = navigator.onLine ? 'none' : 'block';
-  }
-  updateBanner();
-  window.addEventListener('online',  updateBanner);
-  window.addEventListener('offline', updateBanner);
-
-  // ── Intercept form submit ─────────────────────────────────────────────────
   const form   = document.getElementById('expense-form');
-  const tripId = {{ trip.id }};   // Django template variable
+  const tripId = {{ trip.id }};
+  const notice = document.getElementById('offline-notice');
+  const TBM    = window.TBMOfflineSync;
 
-  if (form && window.TBMOfflineSync) {
+  // ── Offline indicator ─────────────────────────────────────────────────────
+  function updateNotice() { notice.style.display = navigator.onLine ? 'none' : 'block'; }
+  updateNotice();
+  window.addEventListener('online',  updateNotice);
+  window.addEventListener('offline', updateNotice);
 
-    // Listen for SW messages (Background Sync callback)
-    if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.addEventListener('message', (event) => {
-        if (event.data && event.data.type === 'SYNC_OFFLINE_EXPENSES') {
-          TBMOfflineSync.syncPendingExpenses();
-        }
+  if (!form || !TBM) return;
+
+  // A fresh UUID per page load. If a request reaches Django but its reply is lost,
+  // the retry carries the same UUID and the server recognises it (no duplicates).
+  document.getElementById('client-uuid').value = TBM.uuid();
+
+  const submitBtn = form.querySelector('button[type="submit"]');
+  let busy = false;
+
+  function setBusy(on) {
+    busy = on;
+    if (submitBtn) {
+      submitBtn.disabled = on;
+      submitBtn.style.opacity = on ? '.7' : '';
+    }
+  }
+
+  // Try the normal server save. Resolves with {kind: 'ok'|'invalid'|'queue', url?}
+  async function trySaveOnline(fd) {
+    const hasReceipt = !!(document.getElementById('receipt-file')?.files?.length);
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), hasReceipt ? 60000 : 20000);
+    try {
+      const res = await fetch(form.getAttribute('action') || location.href, {
+        method: 'POST', body: fd, credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' }, signal: ctl.signal,
       });
+      clearTimeout(timer);
+      if (res.redirected) {
+        // redirected to the login page = session expired → keep the expense on the device
+        if (/\/login\/?(\?|$)/.test(new URL(res.url).pathname + new URL(res.url).search)) return { kind: 'queue' };
+        return { kind: 'ok', url: res.url };            // normal success → dashboard
+      }
+      if (res.ok) return { kind: 'invalid' };           // form re-rendered with a validation message
+      return { kind: 'queue' };                         // 403 (stale token), 5xx, ... → don't lose it
+    } catch (e) {
+      clearTimeout(timer);
+      return { kind: 'queue' };                         // offline / timeout / dropped connection
+    }
+  }
+
+  form.addEventListener('submit', async function (e) {
+    // capture phase: also stops the page-loader handler below from firing
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    if (busy) return;
+    setBusy(true);
+
+    const fd = new FormData(form);
+
+    if (navigator.onLine) {
+      const r = await trySaveOnline(fd);
+      if (r.kind === 'ok') { window.location.href = r.url; return; }
+      if (r.kind === 'invalid') {                        // let Django show its own error message
+        HTMLFormElement.prototype.submit.call(form);
+        return;
+      }
+      // r.kind === 'queue' → fall through and save on this device
     }
 
-    form.addEventListener('submit', async function (e) {
-      // If online, let the normal form POST through — nothing changes
-      if (navigator.onLine) return;
+    // ── Save on this device (IndexedDB) ────────────────────────────────────
+    try {
+      const hadReceipt = !!(document.getElementById('receipt-file')?.files?.length);
+      await TBM.queueExpense(tripId, fd);
+      showOfflineSaved(hadReceipt);
+    } catch (err) {
+      console.error('[OfflineSync] could not save locally', err);
+      setBusy(false);
+      alert('Could not save this expense on your device. Please check your storage and try again.');
+    }
+  }, true);
 
-      // We are OFFLINE — prevent the normal POST
-      e.preventDefault();
-      e.stopImmediatePropagation();   // prevent the loading-screen submit handler too
-
-      const formData = new FormData(form);
-
-      // Warn if a receipt was attached (we can't store files offline)
-      const receiptFile = document.getElementById('receipt-file');
-      if (receiptFile && receiptFile.files && receiptFile.files.length > 0) {
-        const warnEl = document.getElementById('offline-receipt-warn') || (() => {
-          const el = document.createElement('p');
-          el.id = 'offline-receipt-warn';
-          Object.assign(el.style, {
-            color: '#ef4444', fontWeight: '600', fontSize: '0.85rem',
-            marginTop: '8px', textAlign: 'center',
-          });
-          form.appendChild(el);
-          return el;
-        })();
-        warnEl.textContent = '⚠️ Receipt attachment will not be saved offline — the rest will sync.';
-      }
-
-      try {
-        const localId = await TBMOfflineSync.savePendingExpense(tripId, formData);
-        console.log('[OfflineSync] Saved locally with id', localId);
-
-        // Register Background Sync if supported
-        if ('serviceWorker' in navigator && navigator.serviceWorker.controller) {
-          navigator.serviceWorker.controller.postMessage({ type: 'REGISTER_SYNC' });
-        }
-
-        // Show success feedback in the form
-        showOfflineSaveSuccess();
-
-      } catch (err) {
-        console.error('[OfflineSync] Failed to save locally:', err);
-        alert('Could not save expense offline. Please try again.');
-      }
-    }, true);  // capture phase — runs before the loading-screen handler
-  }
-
-  // ── Success UI after offline save ─────────────────────────────────────────
-  function showOfflineSaveSuccess() {
-    // Hide the form fields, show a confirmation card
+  function showOfflineSaved(hadReceipt) {
+    TBM.showToast('Expense saved offline! It will automatically sync when you\'re back online.');
     const card = document.createElement('div');
     Object.assign(card.style, {
-      background:    '#d1fae5',
-      border:        '1.5px solid #10b981',
-      borderRadius:  '16px',
-      padding:       '2rem',
-      textAlign:     'center',
-      margin:        '1rem 0',
-      animation:     'fadeIn 0.3s ease',
+      background: '#d1fae5', border: '1.5px solid #10b981', borderRadius: '16px',
+      padding: '2rem', textAlign: 'center', margin: '1rem 0',
     });
     card.innerHTML = `
       <div style="font-size:2.5rem">💾</div>
-      <h3 style="color:#065f46;margin:.5rem 0 .4rem;font-size:1.1rem">Saved Offline!</h3>
+      <h3 style="color:#065f46;margin:.5rem 0 .4rem;font-size:1.1rem">Expense saved offline!</h3>
       <p style="color:#047857;font-size:.88rem;line-height:1.5">
-        Your expense has been stored on this device.<br>
-        It will sync automatically when you're back online.
+        It will automatically sync when you're back online.<br>
+        You can see it in the expense list marked <b>Pending Sync</b>.
       </p>
+      ${hadReceipt ? '<p style="color:#b45309;font-size:.82rem;font-weight:600">⚠️ The receipt photo can\'t be kept offline — you can add it later from the synced expense.</p>' : ''}
       <div style="margin-top:1.2rem;display:flex;gap:.75rem;justify-content:center;flex-wrap:wrap">
-        <a href="/trip/${tripId}/dashboard/"
-           style="background:#10b981;color:#fff;border-radius:10px;padding:.6rem 1.4rem;
-                  font-weight:600;font-size:.9rem;text-decoration:none">
-          ← Back to Dashboard
-        </a>
-        <button onclick="location.reload()"
-                style="background:#fff;color:#065f46;border:1.5px solid #10b981;
-                       border-radius:10px;padding:.6rem 1.4rem;font-weight:600;
-                       font-size:.9rem;cursor:pointer">
-          Add Another
-        </button>
-      </div>
-    `;
-
-    // Replace form content
+        <a href="/trip/${tripId}/view-expenses/" style="background:#10b981;color:#fff;border-radius:10px;padding:.6rem 1.4rem;font-weight:600;font-size:.9rem;text-decoration:none">View expenses</a>
+        <a href="/trip/${tripId}/dashboard/" style="background:#fff;color:#065f46;border:1.5px solid #10b981;border-radius:10px;padding:.6rem 1.4rem;font-weight:600;font-size:.9rem;text-decoration:none">Dashboard</a>
+        <button type="button" id="add-another" style="background:#fff;color:#065f46;border:1.5px solid #10b981;border-radius:10px;padding:.6rem 1.4rem;font-weight:600;font-size:.9rem;cursor:pointer">Add another</button>
+      </div>`;
     form.innerHTML = '';
     form.appendChild(card);
-
-    // Scroll to top
+    document.getElementById('add-another').addEventListener('click', () => location.reload());
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
-
-  // ── Show pending count badge if there are queued expenses ─────────────────
-  if (window.TBMOfflineSync) {
-    TBMOfflineSync.updatePendingBadge(tripId);
-  }
-
 })();
 
 // ── Feature 12: GPS helpers ────────────────────────────────────────────────

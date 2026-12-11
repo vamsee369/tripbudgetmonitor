@@ -605,6 +605,15 @@ def _parse_expense_date(raw, offline_iso=None, strict=True):
     return today
 
 
+def _parse_client_uuid(raw):
+    """A valid client-generated UUID, or None."""
+    import uuid as _uuid
+    try:
+        return _uuid.UUID(str(raw).strip())
+    except (ValueError, AttributeError, TypeError):
+        return None
+
+
 @login_required
 def add_expense(request, trip_id):
     trip = get_object_or_404(Trip, id=trip_id)
@@ -647,8 +656,15 @@ def add_expense(request, trip_id):
         except ValueError:
             lat = lng = None
 
+        # Offline-first: the page stamps every form with a UUID. If we already
+        # stored this one (a retry whose first response got lost), don't add it twice.
+        client_uuid = _parse_client_uuid(request.POST.get("client_uuid"))
+        if client_uuid and Expense.objects.filter(client_uuid=client_uuid).exists():
+            return redirect("trip_dashboard", trip_id=trip.id)
+
         expense = Expense.objects.create(
             trip=trip,
+            client_uuid=client_uuid,
             title=title,
             amount=float(amount),
             paid_by=paid_by,
@@ -741,6 +757,185 @@ def sync_offline_expense(request, trip_id):
         "expense_id": expense.id,
         "message": f"Expense '{title}' synced successfully.",
     })
+
+# ── Offline-first sync (idempotent, batched) ─────────────────────────────────
+
+def _json_auth_required(view):
+    """Like login_required, but answers 401 JSON instead of redirecting to the
+    login page - a redirect would look like a successful sync to fetch()."""
+    from functools import wraps
+
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not request.user.is_authenticated:
+            return JsonResponse({"ok": False, "error": "auth_required"}, status=401)
+        return view(request, *args, **kwargs)
+    return wrapper
+
+
+from django.views.decorators.csrf import ensure_csrf_cookie as _ensure_csrf_cookie
+from django.views.decorators.http import require_POST as _require_POST
+
+
+@_ensure_csrf_cookie
+def offline_sync_ping(request):
+    """
+    Tiny probe used by the offline queue before it syncs: proves the server is
+    really reachable (navigator.onLine can lie), tells us whether the session is
+    still valid, and hands out a fresh CSRF token (also refreshes the cookie).
+    """
+    from django.middleware.csrf import get_token
+    resp = JsonResponse({
+        "ok": True,
+        "authenticated": request.user.is_authenticated,
+        "csrf": get_token(request),
+    })
+    resp["Cache-Control"] = "no-store"
+    return resp
+
+
+def _sync_one_offline_expense(request, item, trip_cache):
+    """
+    Validate + store one queued expense. Returns a result dict:
+      status = synced | duplicate | rejected (permanent) | error (transient, retry)
+    """
+    import logging
+    from decimal import InvalidOperation
+    from django.db import IntegrityError
+
+    if not isinstance(item, dict):
+        return {"client_uuid": "", "status": "rejected", "error": "Malformed record."}
+
+    cuid = _parse_client_uuid(item.get("client_uuid"))
+    out = {"client_uuid": str(cuid) if cuid else str(item.get("client_uuid") or "")}
+    if cuid is None:
+        return {**out, "status": "rejected", "error": "Invalid expense id."}
+
+    # Already stored (an earlier attempt succeeded but its reply was lost).
+    existing = Expense.objects.filter(client_uuid=cuid).only("id").first()
+    if existing:
+        return {**out, "status": "duplicate", "expense_id": existing.id}
+
+    try:
+        trip_id = int(item.get("trip_id"))
+    except (TypeError, ValueError):
+        return {**out, "status": "rejected", "error": "Invalid trip."}
+    if trip_id not in trip_cache:
+        trip_cache[trip_id] = Trip.objects.filter(id=trip_id).first()
+    trip = trip_cache[trip_id]
+    if trip is None:
+        return {**out, "status": "rejected", "error": "This trip no longer exists."}
+    if not user_can_edit(trip, request.user):
+        return {**out, "status": "rejected", "error": "You no longer have edit access to this trip."}
+
+    title        = str(item.get("title") or "").strip()[:200]
+    paid_by      = str(item.get("paid_by") or "").strip()[:100]
+    category     = str(item.get("category") or "").strip()
+    payment_mode = str(item.get("payment_mode") or "").strip()
+    if not (title and paid_by and category and payment_mode):
+        return {**out, "status": "rejected", "error": "Missing required fields."}
+    if category not in {c[0] for c in Expense.CATEGORY_CHOICES}:
+        return {**out, "status": "rejected", "error": "Unknown category."}
+    if payment_mode not in {p[0] for p in Expense.PAYMENT_CHOICES}:
+        return {**out, "status": "rejected", "error": "Unknown payment method."}
+
+    try:
+        amount = Decimal(str(item.get("amount")).strip()).quantize(Decimal("0.01"))
+    except (InvalidOperation, ValueError, TypeError):
+        return {**out, "status": "rejected", "error": "Invalid amount."}
+    if not amount.is_finite() or amount < 0 or amount >= Decimal("100000000"):
+        return {**out, "status": "rejected", "error": "Amount is out of range."}
+
+    gst = None
+    gst_raw = str(item.get("gst_amount") or "").strip()
+    if gst_raw:
+        try:
+            gst = Decimal(gst_raw).quantize(Decimal("0.01"))
+            if not gst.is_finite() or gst < 0 or gst >= Decimal("100000000"):
+                gst = None
+        except (InvalidOperation, ValueError):
+            gst = None
+
+    def _coord(raw, limit):
+        try:
+            v = float(str(raw).strip())
+        except (TypeError, ValueError):
+            return None
+        return round(v, 6) if -limit <= v <= limit else None
+    lat = _coord(item.get("latitude"), 90)
+    lng = _coord(item.get("longitude"), 180)
+    if lat is None or lng is None:
+        lat = lng = None
+
+    is_recurring = bool(item.get("is_recurring"))
+    recurrence = str(item.get("recurrence_type") or "").strip()
+    if recurrence not in {r[0] for r in Expense.RECURRENCE_CHOICES}:
+        recurrence = ""
+
+    try:
+        with transaction.atomic():
+            expense = Expense.objects.create(
+                trip=trip,
+                client_uuid=cuid,
+                title=title,
+                amount=amount,
+                paid_by=paid_by,
+                expense_date=_parse_expense_date(
+                    str(item.get("expense_date") or ""),
+                    offline_iso=str(item.get("created_at") or ""),
+                    strict=False,
+                ),
+                category=category,
+                custom_category=str(item.get("custom_category") or "")[:100],
+                payment_mode=payment_mode,
+                description=str(item.get("description") or ""),
+                merchant_name=str(item.get("merchant_name") or "").strip()[:200] or None,
+                gst_amount=gst,
+                is_recurring=is_recurring,
+                recurrence_type=recurrence if (is_recurring and recurrence) else None,
+                latitude=lat,
+                longitude=lng,
+                location_name=str(item.get("location_name") or "").strip()[:300] or None,
+            )
+    except IntegrityError:
+        # Lost a race with a parallel request carrying the same UUID.
+        existing = Expense.objects.filter(client_uuid=cuid).only("id").first()
+        if existing:
+            return {**out, "status": "duplicate", "expense_id": existing.id}
+        return {**out, "status": "error", "error": "Could not save right now."}
+    except Exception:
+        logging.getLogger(__name__).exception("offline expense sync failed")
+        return {**out, "status": "error", "error": "Server error while saving."}
+
+    try:
+        notif.expense_added(expense, actor=request.user, synced=True)
+    except Exception:  # the expense is saved; a notification problem must not undo that
+        logging.getLogger(__name__).exception("expense_added notification failed")
+    return {**out, "status": "synced", "expense_id": expense.id}
+
+
+@_json_auth_required
+@_require_POST
+def sync_offline_expenses(request):
+    """
+    Batch endpoint for the offline queue. Body: {"expenses": [ {client_uuid,
+    trip_id, title, amount, ...}, ... ]}. Always answers per record so the
+    client only deletes/marks what the server really confirmed.
+    """
+    try:
+        payload = json.loads(request.body.decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return JsonResponse({"ok": False, "error": "Invalid JSON."}, status=400)
+    items = payload.get("expenses") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        return JsonResponse({"ok": False, "error": "'expenses' must be a list."}, status=400)
+    if len(items) > 100:
+        return JsonResponse({"ok": False, "error": "Too many expenses in one request."}, status=413)
+
+    trip_cache = {}
+    results = [_sync_one_offline_expense(request, it, trip_cache) for it in items]
+    return JsonResponse({"ok": True, "results": results})
+
 
 # ── View / filter expenses ────────────────────────────────────────────────────
 

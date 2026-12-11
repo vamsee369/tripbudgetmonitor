@@ -1,14 +1,21 @@
 // ─────────────────────────────────────────────────────────────────────────────
-// TripBudgetMonitor Service Worker  v10  (Offline Expense Sync)
+// TripBudgetMonitor Service Worker  v11  (Offline-first expenses)
 // Strategy:
-//   • Read-only pages  → Network-first, cache fallback (served offline)
-//   • Write pages      → Network-only (never cached, show offline page if down)
-//   • Static assets    → Cache-first, network fallback
-//   • API/AJAX         → Network-first, cached JSON fallback
-//   • Background Sync  → Notify clients to flush IndexedDB queue when online
+//   • Pages (incl. Add Expense) → Network-first, cache fallback (served offline)
+//   • Auth / admin / export     → Network-only (show offline page if down)
+//   • Static assets + CDN       → Cache-first, network fallback
+//   • API/AJAX                  → Network-first, cached JSON fallback
+//   • /offline-sync/*           → never touched (live connectivity probe + sync API)
+//   • Background Sync           → syncs the IndexedDB queue itself (offline-sync.js
+//                                 is imported below) and wakes any open page
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_NAME = "tripbudget-v14";
+const CACHE_NAME = "tripbudget-v15";
+
+// The offline queue/sync engine is shared with the page. If it can't be loaded
+// (e.g. very first install while offline) the SW still works, it just can't
+// sync on its own - open pages then do it.
+try { importScripts("/static/offline-sync.js"); } catch (e) { /* optional */ }
 
 // Static files pre-cached at install time
 const PRECACHE_ASSETS = [
@@ -25,13 +32,11 @@ const WRITE_PAGE_PATTERNS = [
   /^\/signup\/?$/,
   /^\/logout\/?$/,
   /^\/trip\/\d+\/edit\/?$/,
-  /^\/trip\/\d+\/add-expense\/?$/,
   /^\/trip\/\d+\/access\/?$/,
   /^\/trip\/\d+\/export-pdf\/?$/,
   /^\/trip\/\d+\/ocr-receipt\/?$/,
   /^\/trip\/\d+\/settlement\/mark-paid\/?$/,
   /^\/trip\/\d+\/settlement\/unmark-paid\/\d+\/?$/,
-  /^\/trip\/\d+\/sync-offline-expense\/?$/,
   /^\/notifications\/settings\/?$/,
   /^\/admin\//,
 ];
@@ -42,6 +47,7 @@ const READ_PAGE_PATTERNS = [
   /^\/trip-list\/?$/,
   /^\/offline\/?$/,
   /^\/loading\/?$/,
+  /^\/trip\/\d+\/add-expense\/?$/,     // must open offline - expenses are queued locally
   /^\/trip\/\d+\/view-expenses\/?$/,
   /^\/trip\/\d+\/dashboard\/?$/,
   /^\/trip\/\d+\/analytics\/?$/,
@@ -115,9 +121,20 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("sync", (event) => {
   if (event.tag === "sync-offline-expenses") {
-    event.waitUntil(notifyClientsToSync());
+    event.waitUntil(runBackgroundSync());
   }
 });
+
+async function runBackgroundSync() {
+  // wake any open page so its UI updates...
+  await notifyClientsToSync();
+  // ...and sync ourselves, so it also works when the app is closed.
+  if (self.TBMOfflineSync) {
+    const result = await self.TBMOfflineSync.syncNow({ manual: true });
+    // reject => the browser re-fires this sync event later (it has its own back-off)
+    if (result && result.retry && !result.authRequired) throw new Error("sync incomplete, retry later");
+  }
+}
 
 async function notifyClientsToSync() {
   const clients = await self.clients.matchAll({
@@ -132,6 +149,10 @@ async function notifyClientsToSync() {
 // ── Message from page ─────────────────────────────────────────────────────────
 
 self.addEventListener("message", (event) => {
+  if (event.data && event.data.type === "CACHE_PAGES" && Array.isArray(event.data.urls)) {
+    event.waitUntil(cachePages(event.data.urls));
+    return;
+  }
   if (event.data && event.data.type === "REGISTER_SYNC") {
     self.registration.sync
       .register("sync-offline-expenses")
@@ -140,6 +161,23 @@ self.addEventListener("message", (event) => {
       });
   }
 });
+
+// Warm the cache with pages the user will need without a connection
+// (Add Expense, expense list, dashboard of the trip they are looking at).
+async function cachePages(urls) {
+  const cache = await caches.open(CACHE_NAME);
+  await Promise.all(
+    urls
+      .filter((u) => typeof u === "string" && u.startsWith("/") && !u.startsWith("//"))
+      .map(async (u) => {
+        try {
+          const res = await fetch(u, { credentials: "same-origin" });
+          // a redirect here means "logged out" - never cache the login page under a trip URL
+          if (res.ok && !res.redirected) await cache.put(u, res);
+        } catch (e) { /* offline - keep whatever we already have */ }
+      })
+  );
+}
 
 // ── Web Push ──────────────────────────────────────────────────────────────────
 // The server sends {title, body, url, nid, tag, icon, badge}. Chrome requires
@@ -230,10 +268,18 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  if (url.origin !== self.location.origin) return;
   if (request.method !== "GET") return;
 
+  // Icon font / web fonts / chart libs from CDNs: cache them so pages still look right offline.
+  if (url.origin !== self.location.origin) {
+    if (CDN_HOSTS.includes(url.hostname)) event.respondWith(cdnCacheFirst(request));
+    return;
+  }
+
   const { pathname } = url;
+
+  // Connectivity probe + sync API must always hit the network.
+  if (pathname.startsWith("/offline-sync/")) return;
 
   // Notification JSON / redirects must always be live: never cache them.
   if (
@@ -268,17 +314,53 @@ self.addEventListener("fetch", (event) => {
 
 // ── Strategy Helpers ──────────────────────────────────────────────────────────
 
+const CDN_HOSTS = [
+  "cdn.jsdelivr.net",
+  "cdnjs.cloudflare.com",
+  "unpkg.com",
+  "fonts.googleapis.com",
+  "fonts.gstatic.com",
+];
+
+async function cdnCacheFirst(request) {
+  const cache = await caches.open(CACHE_NAME);
+  const cached = await cache.match(request);
+  if (cached) return cached;
+  try {
+    const res = await fetch(request);
+    // opaque (no-cors stylesheet/script) responses are fine to keep
+    if (res.ok || res.type === "opaque") cache.put(request, res.clone());
+    return res;
+  } catch {
+    return new Response("", { status: 408 });
+  }
+}
+
+// Give up on a hanging request so a cached copy can be shown (flaky mobile data).
+function raceTimeout(promise, ms) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new Error("timeout")), ms);
+    promise.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); }
+    );
+  });
+}
+
 async function networkFirstPage(request) {
   const cache = await caches.open(CACHE_NAME);
+  const exact = await cache.match(request);
   try {
-    const networkResponse = await fetch(request);
-    if (networkResponse.ok) {
+    // With a cached copy, wait max 6 s for the network; without one, wait longer.
+    const networkResponse = await raceTimeout(fetch(request), exact ? 6000 : 30000);
+    // Never cache redirects (a logged-out user would get the login page stored under the trip URL).
+    if (networkResponse.ok && !networkResponse.redirected) {
       cache.put(request, networkResponse.clone());
     }
     return networkResponse;
   } catch {
     const cached =
-      (await cache.match(request)) ||
+      exact ||
       (await cache.match("/")) ||
       (await cache.match("/offline/"));
     return (

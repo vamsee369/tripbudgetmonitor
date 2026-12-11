@@ -651,12 +651,12 @@
     </div>
     <div class="kpi">
       <div class="label">Spent</div>
-      <div class="value red">₹{{ total_expenses }}</div>
+      <div class="value red" data-tbm-spent="{{ total_expenses }}">₹{{ total_expenses }}</div>
       <div class="sub">{{ budget_pct|floatformat:1 }}% used</div>
     </div>
     <div class="kpi">
       <div class="label">Remaining</div>
-      <div class="value {% if remaining_budget < 0 %}red{% else %}green{% endif %}">₹{{ remaining_budget }}</div>
+      <div class="value {% if remaining_budget < 0 %}red{% else %}green{% endif %}" data-tbm-remaining="{{ remaining_budget }}">₹{{ remaining_budget }}</div>
       <div class="sub">Budget left</div>
     </div>
     <div class="kpi">
@@ -1249,5 +1249,6 @@
   });
 })();
 </script>
+<script src="{% static 'offline-sync.js' %}" defer></script>
 </body>
 </html>
