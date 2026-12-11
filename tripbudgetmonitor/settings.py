@@ -31,7 +31,7 @@ cloudinary.config(
 # Security
 # ---------------------------
 SECRET_KEY = os.environ.get("SECRET_KEY")
-DEBUG = False
+DEBUG = True
 ALLOWED_HOSTS = [
     'tripexpensetracker.onrender.com',
     "localhost",
@@ -53,6 +53,7 @@ INSTALLED_APPS = [
     "cloudinary",
     "trip",
     "accounts",
+    "notifications",
 ]
 
 # ---------------------------
@@ -67,6 +68,8 @@ MIDDLEWARE = [
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    # Adds the notification bell script to every signed-in HTML page.
+    "notifications.middleware.NotificationScriptMiddleware",
 ]
 
 ROOT_URLCONF = "tripbudgetmonitor.urls"
@@ -176,6 +179,21 @@ SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
 
 # ---------------------------
+# Notifications (in-app inbox + web push + scheduled reminders)
+# ---------------------------
+# Create the two keys once with:  python manage.py generate_vapid_keys
+# and put them in the environment (Render -> Environment). Without them the
+# in-app bell and inbox still work; only phone/desktop push is switched off.
+VAPID_PUBLIC_KEY = os.environ.get("VAPID_PUBLIC_KEY", "")
+VAPID_PRIVATE_KEY = os.environ.get("VAPID_PRIVATE_KEY", "")
+VAPID_ADMIN_EMAIL = os.environ.get("VAPID_ADMIN_EMAIL", "admin@example.com")
+# Secret for /notifications/cron/run/ (the URL an external scheduler calls).
+# Leave empty to switch that URL off.
+CRON_SECRET = os.environ.get("CRON_SECRET", "")
+# Send push in a background thread so a slow push service never delays a page.
+NOTIFICATIONS_PUSH_ASYNC = True
+
+# ---------------------------
 # Jazzmin
 # ---------------------------
 JAZZMIN_SETTINGS = {
@@ -196,6 +214,9 @@ JAZZMIN_SETTINGS = {
         "trip.tripmember": "fas fa-users",
         "trip.splitbill": "fas fa-divide",
         "trip.settlementpayment": "fas fa-handshake",
+        "notifications.notification": "fas fa-bell",
+        "notifications.pushsubscription": "fas fa-mobile-alt",
+        "notifications.notificationpreference": "fas fa-sliders-h",
     },
     "default_icon_parents": "fas fa-folder",
     "default_icon_children": "fas fa-circle",

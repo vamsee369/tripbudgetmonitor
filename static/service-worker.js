@@ -8,7 +8,7 @@
 //   • Background Sync  → Notify clients to flush IndexedDB queue when online
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_NAME = "tripbudget-v13";
+const CACHE_NAME = "tripbudget-v14";
 
 // Static files pre-cached at install time
 const PRECACHE_ASSETS = [
@@ -32,6 +32,7 @@ const WRITE_PAGE_PATTERNS = [
   /^\/trip\/\d+\/settlement\/mark-paid\/?$/,
   /^\/trip\/\d+\/settlement\/unmark-paid\/\d+\/?$/,
   /^\/trip\/\d+\/sync-offline-expense\/?$/,
+  /^\/notifications\/settings\/?$/,
   /^\/admin\//,
 ];
 
@@ -140,6 +141,89 @@ self.addEventListener("message", (event) => {
   }
 });
 
+// ── Web Push ──────────────────────────────────────────────────────────────────
+// The server sends {title, body, url, nid, tag, icon, badge}. Chrome requires
+// every push to show a notification, so we always do.
+
+self.addEventListener("push", (event) => {
+  let data = {};
+  try {
+    data = event.data ? event.data.json() : {};
+  } catch (e) {
+    data = { title: "Trip Budget Monitor", body: event.data ? event.data.text() : "" };
+  }
+  const title = data.title || "Trip Budget Monitor";
+  const options = {
+    body: data.body || "",
+    icon: data.icon || "/static/trip/images/icon-192x192-v2.png",
+    badge: data.badge || "/static/trip/images/icon-192x192-v2.png",
+    tag: data.tag || undefined,
+    renotify: !!data.tag,
+    timestamp: data.ts || Date.now(),
+    data: { url: data.url || "/notifications/", nid: data.nid || null },
+  };
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(title, options),
+      tellOpenPages({ type: "PUSH_RECEIVED" }),
+    ])
+  );
+});
+
+async function tellOpenPages(message) {
+  const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  wins.forEach((w) => w.postMessage(message));
+}
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const d = event.notification.data || {};
+  // /notifications/go/<id>/ marks it read and redirects to the right page.
+  const target = d.nid ? "/notifications/go/" + d.nid + "/" : d.url || "/notifications/";
+  event.waitUntil(
+    (async () => {
+      const wins = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      for (const w of wins) {
+        if ("focus" in w) {
+          await w.focus();
+          if ("navigate" in w) {
+            try { await w.navigate(target); } catch (e) { /* cross-scope: fall through */ }
+          }
+          return;
+        }
+      }
+      await self.clients.openWindow(target);
+    })()
+  );
+});
+
+// The browser rotated the push subscription: register the new one with the server.
+self.addEventListener("pushsubscriptionchange", (event) => {
+  event.waitUntil(
+    (async () => {
+      try {
+        const state = await (await fetch("/notifications/api/state/", { credentials: "include" })).json();
+        if (!state.push || !state.push.public_key) return;
+        const pad = "=".repeat((4 - (state.push.public_key.length % 4)) % 4);
+        const raw = atob((state.push.public_key + pad).replace(/-/g, "+").replace(/_/g, "/"));
+        const key = Uint8Array.from(raw, (c) => c.charCodeAt(0));
+        const sub = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: key,
+        });
+        await fetch("/notifications/api/subscribe/", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": state.csrf },
+          body: JSON.stringify(sub.toJSON()),
+        });
+      } catch (e) {
+        /* the page will re-register on the next visit */
+      }
+    })()
+  );
+});
+
 // ── Fetch ─────────────────────────────────────────────────────────────────────
 
 self.addEventListener("fetch", (event) => {
@@ -150,6 +234,15 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
 
   const { pathname } = url;
+
+  // Notification JSON / redirects must always be live: never cache them.
+  if (
+    pathname.startsWith("/notifications/api/") ||
+    pathname.startsWith("/notifications/go/") ||
+    pathname.startsWith("/notifications/cron/")
+  ) {
+    return;
+  }
 
   if (
     pathname.startsWith("/api/") ||

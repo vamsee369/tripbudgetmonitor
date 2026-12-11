@@ -1,0 +1,143 @@
+{% extends "notifications/base.html" %}
+{% block title %}Notification settings{% endblock %}
+{% block heading %}Notification settings{% endblock %}
+{% block tab_settings %}on{% endblock %}
+{% block css %}
+    .dev { display:flex; align-items:center; gap:12px; padding:12px 18px; border-top:1px solid var(--border); font-size:.88rem; }
+    .dev .grow { flex:1; min-width:0; }
+    .dev small { display:block; color:var(--muted); font-size:.76rem; margin-top:2px; }
+    .status { padding:14px 18px; display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    .pill { font-size:.76rem; font-weight:700; padding:4px 10px; border-radius:999px; background:var(--yellow-lt); color:var(--yellow); }
+    .pill.on { background:var(--green-lt); color:var(--green); } .pill.bad { background:var(--red-lt); color:var(--red); }
+    .note { padding:0 18px 14px; font-size:.82rem; color:var(--muted); line-height:1.5; }
+    table.matrix { width:100%; border-collapse:collapse; }
+    .matrix th { font-size:.7rem; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:700; padding:6px 10px; text-align:center; }
+    .matrix th:first-child { text-align:left; padding-left:18px; }
+    .matrix td { padding:12px 10px; border-top:1px solid var(--border); text-align:center; vertical-align:middle; }
+    .matrix td:first-child { text-align:left; padding-left:18px; }
+    .matrix .nm { font-weight:650; font-size:.9rem; } .matrix .hint { font-size:.76rem; color:var(--muted); margin-top:2px; line-height:1.35; max-width:380px; }
+    .sw { position:relative; display:inline-block; width:44px; height:26px; }
+    .sw input { position:absolute; opacity:0; inset:0; width:100%; height:100%; cursor:pointer; margin:0; }
+    .sw span { position:absolute; inset:0; background:var(--border); border-radius:999px; transition:background .15s; pointer-events:none; }
+    .sw span::after { content:''; position:absolute; top:3px; left:3px; width:20px; height:20px; border-radius:50%; background:#fff; transition:transform .15s; box-shadow:0 1px 3px rgba(0,0,0,.3); }
+    .sw input:checked + span { background:var(--accent); } .sw input:checked + span::after { transform:translateX(18px); }
+    .sw input:focus-visible + span { outline:2px solid var(--accent); outline-offset:2px; }
+    .row { display:flex; align-items:center; gap:12px; padding:13px 18px; border-top:1px solid var(--border); }
+    .row .grow { flex:1; min-width:0; font-size:.9rem; font-weight:600; }
+    .row .grow small { display:block; font-weight:400; color:var(--muted); font-size:.78rem; margin-top:2px; }
+    input[type=time] { font:inherit; padding:7px 10px; border-radius:10px; border:1.5px solid var(--border); background:var(--surface); color:var(--text); }
+    .save { position:sticky; bottom:0; padding:12px 0; display:flex; justify-content:flex-end; background:linear-gradient(transparent, var(--bg) 40%); }
+    @media (max-width:520px) { .matrix .hint { display:none; } .matrix td, .matrix th { padding-left:6px; padding-right:6px; } }
+{% endblock %}
+{% block content %}
+<div class="card" id="pushCard">
+  <h2>📲 Push notifications on this device</h2>
+  <p class="sub">Get alerts on your lock screen even when the app is closed.</p>
+  <div class="status"><span class="pill" id="pushPill">Checking…</span>
+    <button class="btn" type="button" id="pushToggle" hidden></button>
+    <button class="btn ghost" type="button" id="pushTest" hidden><i class="ti ti-bell-ringing"></i> Send a test</button>
+  </div>
+  <p class="note" id="pushNote"></p>
+  {% if devices %}
+    <div style="border-top:1px solid var(--border)"></div>
+    {% for d in devices %}
+      <div class="dev" data-id="{{ d.id }}">
+        <i class="ti ti-device-mobile" style="font-size:1.3rem;color:var(--accent)"></i>
+        <div class="grow">{{ d.device_label }}<small>Added {{ d.created_at|date:"d M Y" }}{% if d.last_success_at %} · last delivered {{ d.last_success_at|timesince }} ago{% endif %}</small></div>
+        <button class="btn danger rm-dev" type="button" data-id="{{ d.id }}">Remove</button>
+      </div>
+    {% endfor %}
+  {% endif %}
+</div>
+
+<form method="post">
+  {% csrf_token %}
+  <div class="card">
+    <h2>What do you want to hear about?</h2>
+    <p class="sub">“In app” shows it in your inbox and bell. “Push” also sends it to your phone or computer.</p>
+    <table class="matrix">
+      <thead><tr><th scope="col">Type</th><th scope="col">In app</th><th scope="col">Push</th></tr></thead>
+      <tbody>
+      {% for r in rows %}
+        <tr>
+          <td><div class="nm">{{ r.icon }} {{ r.label }}</div><div class="hint">{{ r.hint }}</div></td>
+          <td><label class="sw"><input type="checkbox" name="{{ r.key }}__inapp" {% if r.inapp %}checked{% endif %} aria-label="{{ r.label }} in app"/><span></span></label></td>
+          <td><label class="sw"><input type="checkbox" name="{{ r.key }}__push" {% if r.push %}checked{% endif %} aria-label="{{ r.label }} push"/><span></span></label></td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    <div class="row"><div class="grow">Push on all my devices<small>Master switch. Turn off to keep notifications in the app only.</small></div>
+      <label class="sw"><input type="checkbox" name="push_enabled" {% if prefs.push_enabled %}checked{% endif %} aria-label="Push on all devices"/><span></span></label></div>
+  </div>
+
+  <div class="card">
+    <h2>🌙 Quiet hours</h2>
+    <p class="sub">No push during these hours. Everything still arrives in your inbox.</p>
+    <div class="row"><div class="grow">Pause push overnight</div>
+      <label class="sw"><input type="checkbox" name="quiet_on" {% if quiet_on %}checked{% endif %} aria-label="Enable quiet hours"/><span></span></label></div>
+    <div class="row" style="flex-wrap:wrap">
+      <label class="grow" style="min-width:130px">From<small><input type="time" name="quiet_start" value="{{ quiet_start }}" style="margin-top:4px"/></small></label>
+      <label class="grow" style="min-width:130px">Until<small><input type="time" name="quiet_end" value="{{ quiet_end }}" style="margin-top:4px"/></small></label></div>
+  </div>
+
+  {% if trips %}
+  <div class="card">
+    <h2>🔕 Mute a trip</h2>
+    <p class="sub">Muted trips send you nothing at all, in app or push.</p>
+    {% for t, muted in trips %}
+      <div class="row"><div class="grow">{{ t.name }}<small>{{ t.destination }} · {{ t.start_date|date:"d M Y" }}</small></div>
+        <label class="sw"><input type="checkbox" name="muted" value="{{ t.id }}" {% if muted %}checked{% endif %} aria-label="Mute {{ t.name }}"/><span></span></label></div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="save"><button class="btn" type="submit"><i class="ti ti-device-floppy"></i> Save settings</button></div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+(function () {
+  var pill = document.getElementById('pushPill'), btn = document.getElementById('pushToggle'),
+      test = document.getElementById('pushTest'), note = document.getElementById('pushNote');
+  var T = {
+    on:             ['On for this device', 'on', 'Turn off', 'Push is working on this device.'],
+    off:            ['Off for this device', '', 'Turn on push', 'Allow notifications when your browser asks.'],
+    blocked:        ['Blocked in browser settings', 'bad', null, 'You blocked notifications for this site. Allow them in your browser or phone site settings, then reload this page.'],
+    unsupported:    ['Not supported here', 'bad', null, 'This browser cannot receive push. Try Chrome or Edge, or install the app to your home screen.'],
+    'ios-install':  ['Install the app first', '', null, 'On iPhone/iPad: tap Share → Add to Home Screen, open the app from there, then come back to this page.'],
+    'not-configured': ['Not set up on the server', 'bad', null, 'The site owner still needs to add the VAPID keys (see README). In-app notifications work already.']
+  };
+  function paint(st) {
+    var t = T[st] || T.unsupported;
+    pill.textContent = t[0]; pill.className = 'pill ' + t[1];
+    note.textContent = t[3];
+    btn.hidden = !t[2]; if (t[2]) { btn.textContent = t[2]; btn.dataset.st = st; }
+    test.hidden = st !== 'on';
+  }
+  function init() { window.TBMNotif.pushStatus().then(paint); }
+  window.addEventListener('load', function () {
+    if (!window.TBMNotif) return paint('unsupported');
+    // wait for /api/state/ (csrf + public key) to arrive
+    var tries = 0, t = setInterval(function () { tries++; window.TBMNotif.pushStatus().then(function (st) { if (st !== 'not-configured' || tries > 12) { clearInterval(t); paint(st); } }); }, 250);
+  });
+  btn.addEventListener('click', function () {
+    btn.disabled = true;
+    var p = btn.dataset.st === 'on' ? window.TBMNotif.disablePush() : window.TBMNotif.enablePush();
+    p.then(function () { return window.TBMNotif.pushStatus(); }).then(function (st) { paint(st); if (st === 'on' || btn.dataset.st === 'on') location.reload(); })
+     .catch(function () { note.textContent = 'Something went wrong. Please try again.'; }).finally(function () { btn.disabled = false; });
+  });
+  test.addEventListener('click', function () {
+    test.disabled = true;
+    window.TBMNotif.api('/notifications/api/test/', {method: 'POST'}).then(function (r) {
+      note.textContent = r.devices ? 'Test sent — it should appear in a few seconds.' : 'Test added to your inbox, but no device is registered yet.';
+    }).catch(function () { note.textContent = 'Could not send the test.'; }).finally(function () { test.disabled = false; });
+  });
+  document.querySelectorAll('.rm-dev').forEach(function (b) {
+    b.addEventListener('click', function () {
+      window.TBMNotif.api('/notifications/api/unsubscribe/', {method: 'POST', body: {id: parseInt(b.dataset.id, 10)}}).then(function () { location.reload(); });
+    });
+  });
+})();
+</script>
+{% endblock %}

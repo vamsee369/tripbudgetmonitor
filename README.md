@@ -144,3 +144,14 @@ For OCR to work on Render, Tesseract has to be installed in the build environmen
 ## Author
 
 Built by Vamsee as a personal project.
+
+
+## 🔔 Notifications
+
+In-app bell + inbox, phone/desktop push (PWA), and scheduled reminders.
+
+**What is sent** (each type can be switched off in `/notifications/settings/`):
+expenses (new, big, duplicate) · budget (70/80/90/100/125/150 %, category budgets, daily limit, budget edits, pace warning) ·
+payments (split created, paid, "I've paid" claim, confirmed, rejected, withdrawn, undone, UPI added, all settled up, dues and pending reminders) ·
+photos (new photo/video links, new cover) · trip (edited, countdown, daily brief, last day, trip over, birthdays, checklist) ·
+people (access granted/changed/removed, someone joined, account linked) · reminders (evening summary, nothing logged today, recurring expense due, expiring invite).

@@ -24,6 +24,7 @@ from .models import (
     TripChecklist, MemoryLink, CategoryBudget, TripMember, TripInvite,
 )
 from . import members as members_svc
+from notifications import events as notif
 from .budget_utils import alert_for_pct
 from .budget_service import budget_overview, save_budget_form, CATEGORY_ORDER
 from .upi_utils import UpiError, build_app_links, build_upi_link, clean_utr, clean_vpa, qr_svg
@@ -374,6 +375,7 @@ def trip_cover(request, trip_id):
         trip.save(update_fields=["cover_image", "cover_pos_x", "cover_pos_y", "cover_zoom"])
         if old and old_name and old_name != trip.cover_image.name:
             _delete_cover_file(old)
+        notif.cover_changed(trip, actor=request.user)
 
     elif action == "adjust":
         if not trip.cover_image:
@@ -673,6 +675,7 @@ def add_expense(request, trip_id):
             expense.receipt_type = request.POST.get("receipt_type", "")
             expense.save()
 
+        notif.expense_added(expense, actor=request.user)
         return redirect("trip_dashboard", trip_id=trip.id)
 
     return render(request, "trip/add_expense.html", {
@@ -732,6 +735,7 @@ def sync_offline_expense(request, trip_id):
         recurrence_type=recurrence if is_recurring else None,
     )
 
+    notif.expense_added(expense, actor=request.user, synced=True)
     return JsonResponse({
         "ok": True,
         "expense_id": expense.id,
@@ -844,6 +848,7 @@ def edit_trip(request, trip_id):
 
     if request.method == "POST":
         old_names = trip.get_participants()          # same order the form was rendered in
+        before = notif.snapshot_trip(trip)
         new_fields = [request.POST.get(f"friend{i}", "") for i in range(1, 16)]
 
         # Two people with the same name could never be told apart in a split.
@@ -873,6 +878,7 @@ def edit_trip(request, trip_id):
                     renames.append((old, new))
             members_svc.apply_renames(trip, renames)
             members_svc.sync_members(trip)
+        notif.trip_edited(trip, before, actor=request.user, renames=renames)
         return redirect("trip_history")
 
     return render(request, "trip/edit_trip.html", {
@@ -919,18 +925,23 @@ def manage_access(request, trip_id):
                 target = members_svc.find_user(request.POST.get("username"))
                 if target.id == trip.created_by_id:
                     raise members_svc.MemberError("You already own this trip.")
+                previous = (TripCollaborator.objects.filter(trip=trip, user=target)
+                            .values_list("permission", flat=True).first())
                 TripCollaborator.objects.update_or_create(
                     trip=trip, user=target, defaults={"permission": permission},
                 )
+                notif.access_set(trip, target, permission, previous=previous, actor=request.user)
                 messages.success(request, f"@{target.username} can now open this trip.")
 
             elif action == "remove":
                 collab = TripCollaborator.objects.filter(id=request.POST.get("collab_id"), trip=trip).first()
                 if collab:
                     # No access any more -> no longer "that person" in the splits either.
+                    removed_user = collab.user
                     for m in trip.members.filter(user=collab.user):
                         members_svc.unlink_member(m)
                     collab.delete()
+                    notif.access_removed(trip, removed_user, actor=request.user)
 
             elif action == "link_member":
                 member = get_object_or_404(TripMember, id=request.POST.get("member_id"), trip=trip)
@@ -939,11 +950,14 @@ def manage_access(request, trip_id):
                 else:
                     target = request.user       # the "This is me" button
                 members_svc.link_member(trip, member, target, permission)
+                notif.member_linked(trip, member, target, actor=request.user)
                 messages.success(request, f"{member.name} is now linked to @{target.username}.")
 
             elif action == "unlink_member":
                 member = get_object_or_404(TripMember, id=request.POST.get("member_id"), trip=trip)
+                old_user = member.user
                 members_svc.unlink_member(member)
+                notif.member_unlinked(trip, member.name, old_user, actor=request.user)
                 messages.success(request, f"{member.name} is no longer linked to an account.")
 
             elif action == "create_invite":
@@ -992,10 +1006,12 @@ def join_trip(request, token):
         try:
             if choice == "none":
                 members_svc.ensure_access(trip, request.user, invite.permission)
+                notif.member_joined(trip, request.user, None, actor=request.user)
                 messages.success(request, f"You can now open {trip.name}.")
                 return redirect("trip_dashboard", trip_id=trip.id)
             member = get_object_or_404(TripMember, id=choice, trip=trip)
             members_svc.link_member(trip, member, request.user, invite.permission)
+            notif.member_joined(trip, request.user, member, actor=request.user)
             messages.success(request, f"Welcome! You're {member.name} on {trip.name}.")
             return redirect("my_balance", trip_id=trip.id)
         except members_svc.MemberError as exc:
@@ -1087,7 +1103,9 @@ def trip_budgets(request, trip_id):
 
     if request.method == "POST":
         try:
+            budgets_before = notif.snapshot_budgets(trip)
             total = save_budget_form(trip, request.POST)
+            notif.budgets_page_saved(trip, budgets_before, actor=request.user)
             messages.success(request, "Budgets saved.")
             if trip.budget and total > trip.budget:
                 messages.warning(
@@ -1225,12 +1243,14 @@ def memory_links_save(request, trip_id):
                        " don't contain a valid link — nothing was saved.")
         return redirect("trip_photos_videos", trip_id=trip.id)
 
+    before_urls = set(trip.memory_links.values_list("url", flat=True))
     with transaction.atomic():
         trip.memory_links.all().delete()
         MemoryLink.objects.bulk_create([
             MemoryLink(trip=trip, kind=k, label=l, url=u, position=i)
             for i, (k, l, u) in enumerate(rows)
         ])
+    notif.memory_links_saved(trip, before_urls, actor=request.user)
     return redirect(reverse("trip_photos_videos", args=[trip.id]) + "?saved=1")
 
 
@@ -1348,6 +1368,7 @@ def split_bill(request, trip_id):
                            percentage=pct, shares=shares)
                 for person, amount, pct, shares in entries
             ])
+        notif.split_created(split, actor=request.user)
         return redirect("settlement", trip_id=trip.id)
 
     return render(request, "trip/split_bill.html", {
@@ -1492,10 +1513,11 @@ def settlement_claim_paid(request, trip_id):
                 if amount + already > limit:
                     raise SplitError(f"You've already told us about ₹{already} paid to {to_person} that "
                                      f"they haven't confirmed yet.")
-                SettlementPayment.objects.create(
+                claim = SettlementPayment.objects.create(
                     trip=trip, from_person=me.name, to_person=to_person, amount=amount,
                     status="pending", marked_by=request.user, utr=utr,
                 )
+            notif.payment_claimed(claim, actor=request.user)
             messages.success(request, f"Marked ₹{amount} as paid to {to_person}. They'll need to confirm it.")
         except SplitError as exc:
             messages.error(request, str(exc))
@@ -1536,11 +1558,16 @@ def settlement_pending_action(request, trip_id, payment_id):
                     pay.confirmed_by = request.user
                     pay.confirmed_at = timezone.now()
                     pay.save(update_fields=["status", "confirmed_by", "confirmed_at"])
+                notif.payment_confirmed(pay, actor=request.user)
                 messages.success(request, f"Confirmed: {pay.from_person} paid ₹{pay.amount} to {pay.to_person}.")
             except SplitError as exc:
                 messages.error(request, f"Couldn't confirm this: {exc} You can mark it as not received instead.")
         else:
             pay.delete()
+            if action == "withdraw":
+                notif.payment_withdrawn(pay, actor=request.user)
+            else:
+                notif.payment_rejected(pay, actor=request.user)
             messages.success(request, "Payment claim removed." if action == "withdraw"
                              else "Marked as not received - the amount is still due.")
     return redirect("settlement", trip_id=trip.id)
@@ -1565,6 +1592,8 @@ def set_upi_id(request, trip_id):
             return redirect(back, trip_id=trip.id)
         member.upi_id = vpa
         member.save(update_fields=["upi_id", "updated_at"])
+        if vpa:
+            notif.upi_added(trip, member, actor=request.user)
         if vpa and request.POST.get("apply_all") == "on" and member.user_id == request.user.id:
             TripMember.objects.filter(user=request.user).exclude(pk=member.pk).update(
                 upi_id=vpa, updated_at=timezone.now())
@@ -1590,9 +1619,10 @@ def mark_settlement_paid(request, trip_id):
                 if not from_person or not to_person:
                     raise SplitError("Unknown person in this payment.")
                 amount = validate_payment(net, from_person, to_person, amount)
-                SettlementPayment.objects.create(
+                recorded = SettlementPayment.objects.create(
                     trip=trip, from_person=from_person, to_person=to_person, amount=amount,
                 )
+            notif.payment_recorded(recorded, actor=request.user)
             messages.success(request, f"Recorded: {from_person} paid ₹{amount} to {to_person}.")
         except SplitError as exc:
             messages.error(request, str(exc))
@@ -1608,6 +1638,7 @@ def unmark_settlement_paid(request, trip_id, payment_id):
     payment = get_object_or_404(SettlementPayment, id=payment_id, trip=trip)
     if request.method == "POST":
         payment.delete()
+        notif.payment_reverted(payment, actor=request.user)
     return redirect("settlement", trip_id=trip.id)
 
 

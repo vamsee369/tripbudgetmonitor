@@ -4,6 +4,7 @@ from django.shortcuts import render
 from django.shortcuts import render, redirect
 from django.contrib.auth.models import User
 from django.contrib.auth import authenticate, login, logout
+from notifications import events as notif_events
 
 
 def signup_view(request):
@@ -17,6 +18,7 @@ def signup_view(request):
             return render(request, 'accounts/signup.html', {'error': 'Username already exists'})
         user = User.objects.create_user(username=username, password=password)
         login(request, user)
+        notif_events.welcome(user)
         return redirect('home')
     return render(request, 'accounts/signup.html')
 

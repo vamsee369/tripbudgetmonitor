@@ -18,6 +18,7 @@ urlpatterns = [
     path("vamsee/", admin.site.urls),
     path("", include("trip.urls")),
     path("accounts/", include("accounts.urls")),
+    path("notifications/", include("notifications.urls")),
     path("service-worker.js", serve_sw),
 ]
 

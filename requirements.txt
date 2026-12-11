@@ -16,3 +16,4 @@ django-jazzmin==3.0.5
 cloudinary==1.36.0
 django-cloudinary-storage==0.3.0
 qrcode>=7.4
+pywebpush>=2.0.0
