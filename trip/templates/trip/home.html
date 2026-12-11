@@ -95,8 +95,7 @@ body {
   background: var(--white);
   border-bottom: 1.5px solid var(--border);
   padding: 12px 16px;
-  position: sticky;
-  top: 0;
+  position: relative;   /* scrolls with the page (was sticky) */
   z-index: 100;
   display: flex;
   align-items: center;
@@ -117,17 +116,6 @@ body {
   font-size: 1.1rem;
   box-shadow: 0 4px 12px rgba(99,102,241,.35);
   flex-shrink: 0;
-}
-.brand-text .bname {
-  font-size: .88rem;
-  font-weight: 700;
-  color: var(--text);
-  line-height: 1.1;
-}
-.brand-text .btag {
-  font-size: .65rem;
-  color: var(--muted);
-  font-weight: 500;
 }
 .topbar-right {
   display: flex;
@@ -449,8 +437,6 @@ body {
 
 @media (max-width: 380px) {
   .topbar { padding: 10px 12px; }
-  .brand-text .bname { font-size: .82rem; }
-  .brand-text .btag  { display: none; }
   .user-chip .username { display: none; }
   .page { padding: 12px 10px 80px; gap: 12px; }
   .ongoing-trip-item { flex-wrap: wrap; gap: 8px; }
@@ -647,10 +633,6 @@ body {
         <path class="brand-trail" d="M9 27.5 L3 33.5"/>
         <g transform="rotate(45 18 18)"><use href="#tb-plane" x="6" y="5" width="24" height="24"/></g>
       </svg>
-    </div>
-    <div class="brand-text">
-      <div class="bname">Trip Budget Monitor</div>
-      <div class="btag">Smart travel spending tracker</div>
     </div>
   </div>
   <div class="topbar-right">
@@ -995,11 +977,12 @@ if ('serviceWorker' in navigator) {
 
 <script>
 // ── Greeting ──
-(function() {
+function setGreeting() {
   const h = new Date().getHours();
   document.getElementById('w-greeting').textContent =
     h < 5 ? 'Good Night' : h < 12 ? 'Good Morning' : h < 17 ? 'Good Afternoon' : h < 21 ? 'Good Evening' : 'Good Night';
-})();
+}
+setGreeting();
 
 // ── WMO descriptions ──
 const WMO_DESC = {
@@ -1378,13 +1361,14 @@ const WX = (function () {
   }
 
   /* ───────── scene runner ───────── */
-  let raf = 0, ro = null, io = null, visHandler = null, active = null;
+  let raf = 0, ro = null, io = null, visHandler = null, pageHandler = null, active = null;
 
   function stop() {
     if (raf) cancelAnimationFrame(raf); raf = 0;
     if (ro) { ro.disconnect(); ro = null; }
     if (io) { io.disconnect(); io = null; }
     if (visHandler) { document.removeEventListener('visibilitychange', visHandler); visHandler = null; }
+    if (pageHandler) { window.removeEventListener('pageshow', pageHandler); pageHandler = null; }
     active = null;
   }
 
@@ -1420,8 +1404,7 @@ const WX = (function () {
       sparkles = scene.ice ? Array.from({ length: 22 }, () => ({ x: rnd(0, w), y: rnd(0, h), s: rnd(2, 5), ph: rnd(0, TAU), sp: rnd(1.2, 3) })) : [];
       splashes = [];
     }
-    build();
-    if (!S.W) { stop(); return; }
+    build();   // if the card has no size yet (page still restoring) the ResizeObserver below builds it later
 
     /* — one frame — */
     function draw(dt, t) {
@@ -1672,26 +1655,37 @@ const WX = (function () {
       draw(dt, S.t);
       raf = requestAnimationFrame(frame);
     }
-    function run() { if (!raf && !reduce) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+    function run() { if (!raf && !reduce && S.W && !document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); } }
     function pause() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+
+    // Coming back from the background (home button -> recent apps): the browser may have
+    // dropped the canvas bitmap or resized the card, so rebuild the scene and restart cleanly.
+    function resume() {
+      if (document.hidden) return;
+      build();
+      L.on = false; L.t = 0; L.next = rnd(1.2, 3); shoot = null;
+      if (reduce) { if (S.W) draw(0, S.t); } else run();
+    }
 
     if (reduce) {
       // respect reduced-motion: one calm still frame, no animation
-      S.t = 4; draw(0, 4);
+      if (S.W) { S.t = 4; draw(0, 4); }
     } else {
       run();
       if ('IntersectionObserver' in window) {
         io = new IntersectionObserver(es => { es[0].isIntersecting ? run() : pause(); });
         io.observe(card);
       }
-      visHandler = function () { document.hidden ? pause() : run(); };
-      document.addEventListener('visibilitychange', visHandler);
     }
+    visHandler = function () { if (document.hidden) pause(); else resume(); };
+    document.addEventListener('visibilitychange', visHandler);
+    pageHandler = function (e) { if (e.persisted) resume(); };   // restored from back/forward cache
+    window.addEventListener('pageshow', pageHandler);
     if ('ResizeObserver' in window) {
       let rt = 0;
       ro = new ResizeObserver(() => {
         clearTimeout(rt);
-        rt = setTimeout(() => { build(); if (reduce) draw(0, S.t); }, 120);
+        rt = setTimeout(() => { build(); if (reduce) { if (S.W) draw(0, S.t); } else run(); }, 120);
       });
       ro.observe(card);
     }
@@ -1713,15 +1707,42 @@ const WX = (function () {
 })();
 
 // ── Weather init ──
+let lastCoords = null, wxRetries = 0, hiddenAt = 0;
+const COORDS_KEY = 'tbm_last_coords';
+
 function initWeather() {
   if (!navigator.geolocation) { revealCard(); return; }
+  // Prefer the last known good position over a generic fallback
+  let fallback = { lat: 20.5937, lon: 78.9629 };   // centre of India
+  try { const c = JSON.parse(localStorage.getItem(COORDS_KEY) || 'null'); if (c && isFinite(c.lat) && isFinite(c.lon)) fallback = c; } catch (e) {}
+  let done = false, guard = 0;
+  const go = (lat, lon, save) => {
+    if (done) return; done = true; clearTimeout(guard);
+    if (save) { try { localStorage.setItem(COORDS_KEY, JSON.stringify({ lat: lat, lon: lon })); } catch (e) {} }
+    fetchWeather(lat, lon);
+  };
+  // getCurrentPosition can hang right after the app is resumed, so never wait on it forever
+  guard = setTimeout(() => go(fallback.lat, fallback.lon, false), 8000);
   navigator.geolocation.getCurrentPosition(
-    pos => fetchWeather(pos.coords.latitude, pos.coords.longitude),
-    ()  => fetchWeather(20.5937, 78.9629)   // centre of India — generic fallback
+    pos => go(pos.coords.latitude, pos.coords.longitude, true),
+    ()  => go(fallback.lat, fallback.lon, false),
+    { timeout: 6000, maximumAge: 10 * 60 * 1000 }
   );
 }
 
+// Coming back after a long time away: refresh greeting + weather (scene may be stale, e.g. day -> night)
+document.addEventListener('visibilitychange', function () {
+  if (document.hidden) { hiddenAt = Date.now(); return; }
+  if (hiddenAt && Date.now() - hiddenAt > 10 * 60 * 1000 && lastCoords) {
+    setGreeting();
+    wxRetries = 0;
+    fetchWeather(lastCoords.lat, lastCoords.lon);
+  }
+  hiddenAt = 0;
+});
+
 async function fetchWeather(lat, lon) {
+  lastCoords = { lat: lat, lon: lon };
   try {
     let cityName = '';
     try {
@@ -1779,8 +1800,11 @@ async function fetchWeather(lat, lon) {
       WX.start(document.getElementById('weather-canvas'), card, { code: code, isDay: isDay, wind: cur.windspeed_10m });
     }, 400);
 
+    wxRetries = 0;
   } catch(e) {
-    revealCard();
+    // network is often not back yet right after resuming the app: retry before showing the empty card
+    if (wxRetries < 3) { wxRetries++; setTimeout(() => fetchWeather(lat, lon), 3000); }
+    else revealCard();
   }
 }
 
