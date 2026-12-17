@@ -772,7 +772,7 @@ body {
     <i class="ti ti-arrow-right cta-arrow"></i>
   </a>
 
-  <!-- Quick actions -->
+  <!-- Quick actions 
   <div class="section-label">Quick Actions</div>
   <div class="quick-grid">
     <a href="{% url 'make_trip' %}" class="quick-btn">
@@ -801,10 +801,10 @@ body {
       <span style="color:#065f46;">{{ ongoing_trips|length }} Ongoing</span>
     </a>
     {% endif %}
-  </div>
+  </div> -->
 
   <!-- Recent trips -->
-  {% if recent_trips %}
+ <!-- {% if recent_trips %}
   <div class="card">
     <div class="card-header">
       <div class="card-icon" style="background:var(--accent-lt);"><i class="ti ti-luggage" style="color:var(--accent);"></i></div>
@@ -829,8 +829,8 @@ body {
     {% endfor %}
   </div>
   {% endif %}
-
-  <!-- Pre-Trip Checklist -->
+-->
+  <!-- Pre-Trip Checklist 
   <div class="section-label">Pre-Trip Checklist</div>
   {% if ongoing_trip %}
   <div class="card" style="border-left: 4px solid #7c3aed;">
@@ -893,7 +893,6 @@ body {
   {% endif %}
 
 </div><!-- /.page -->
-
 
 
 <script>
