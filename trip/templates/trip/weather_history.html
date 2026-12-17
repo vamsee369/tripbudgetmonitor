@@ -1,14 +1,13 @@
+{% extends "base.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Weather History — {{ trip.name }}</title>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+{% block title %}Weather History — {{ trip.name }}{% endblock %}
+{% block theme_init %}{% endblock %}
+{% block extra_head %}
+  
+
+  
+
+  
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -88,9 +87,8 @@
     .empty-state h3 { font-size: 1.1rem; font-weight: 700; margin-bottom: 8px; }
     .empty-state p { color: var(--muted); font-size: .9rem; }
   </style>
-</head>
-<body>
-
+{% endblock %}
+{% block content %}
 <!-- Topbar -->
 <div class="topbar">
   <a href="{% url 'trip_dashboard' trip.id %}" class="back-btn">
@@ -187,6 +185,7 @@
 
 </div>
 
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 <script>
 const WEATHER = {{ weather_json|safe }};
 
@@ -328,5 +327,4 @@ function toggleTheme() {
   if (saved) document.documentElement.setAttribute('data-theme', saved);
 })();
 </script>
-</body>
-</html>
+{% endblock %}

@@ -1,0 +1,5 @@
+/* Tailwind entry point. `base` here only declares Tailwind's internal --tw-* defaults
+   (preflight/reset is switched off in tailwind.config.js). */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;

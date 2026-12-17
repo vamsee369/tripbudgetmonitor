@@ -1,212 +1,60 @@
-{% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Loading – Trip Budget Monitor</title>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
-  <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+{% extends "status_base.html" %}
+{% comment %}
+  /loading/?next=<url>  – splash that forwards to <url>.
+  The old version fetched <url> in the background and then loaded it a SECOND time.
+  Now it just goes there (one request), and only to a page on this same site.
+{% endcomment %}
+{% block title %}Loading – Trip Budget Monitor{% endblock %}
+{% block blobs %}
+  <div aria-hidden="true" class="tw-pointer-events-none tw-fixed tw-inset-0 tw-bg-[radial-gradient(ellipse_at_20%_20%,rgba(99,102,241,0.08)_0%,transparent_60%),radial-gradient(ellipse_at_80%_80%,rgba(124,58,237,0.08)_0%,transparent_60%)]"></div>
+{% endblock %}
+{% block card %}
+<div class="tw-relative tw-z-[1] tw-flex tw-flex-col tw-items-center tw-gap-8">
+  <div class="tw-flex tw-items-center tw-gap-3 tw-animate-fade-up">
+    <div class="tw-flex tw-h-[52px] tw-w-[52px] tw-items-center tw-justify-center tw-rounded-[14px] tw-bg-brand tw-shadow-[0_6px_20px_rgba(99,102,241,0.35)]"><i class="ti ti-plane tw-text-[26px] tw-text-white"></i></div>
+    <span class="tw-text-[22px] tw-font-bold tw-tracking-[-0.3px] tw-text-ink">TripBudget</span>
+  </div>
 
-    :root {
-      --bg:        #f0f4f8;
-      --accent:    #6366f1;
-      --text:      #1f2937;
-      --muted:     #6b7280;
-    }
+  <div class="tw-relative tw-h-20 tw-w-20 tw-animate-fade-up [animation-delay:0.15s]" aria-hidden="true">
+    <div class="tw-absolute tw-inset-0 tw-rounded-full tw-border-[3px] tw-border-solid tw-border-transparent tw-border-t-brand tw-animate-spin"></div>
+    <div class="tw-absolute tw-inset-[10px] tw-rounded-full tw-border-[3px] tw-border-solid tw-border-transparent tw-border-r-[#7c3aed] tw-animate-[spin_0.75s_linear_infinite_reverse]"></div>
+    <div class="tw-absolute tw-inset-5 tw-rounded-full tw-border-[3px] tw-border-solid tw-border-transparent tw-border-b-[#a855f7] tw-animate-[spin_0.5s_linear_infinite]"></div>
+    <div class="tw-absolute tw-inset-0 tw-flex tw-items-center tw-justify-center"><span class="tw-h-2 tw-w-2 tw-rounded-full tw-bg-brand tw-animate-dot-pulse"></span></div>
+  </div>
 
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      background: var(--bg);
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
-    }
-
-    body::before {
-      content: '';
-      position: fixed;
-      inset: 0;
-      background:
-        radial-gradient(ellipse at 20% 20%, rgba(99,102,241,0.08) 0%, transparent 60%),
-        radial-gradient(ellipse at 80% 80%, rgba(124,58,237,0.08) 0%, transparent 60%);
-      pointer-events: none;
-    }
-
-    .wrap {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 32px;
-      position: relative;
-      z-index: 1;
-    }
-
-    .brand {
-      display: flex;
-      align-items: center;
-      gap: 12px;
-      animation: fadeIn 0.5s ease both;
-    }
-    .brand-icon {
-      width: 52px; height: 52px;
-      background: var(--accent);
-      border-radius: 14px;
-      display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 6px 20px rgba(99,102,241,0.35);
-    }
-    .brand-icon i { font-size: 26px; color: #fff; }
-    .brand-name { font-size: 22px; font-weight: 700; color: var(--text); letter-spacing: -0.3px; }
-
-    /* Triple concentric spinner */
-    .spinner-wrap {
-      position: relative;
-      width: 80px; height: 80px;
-      animation: fadeIn 0.5s 0.15s ease both;
-    }
-    .ring {
-      position: absolute;
-      inset: 0;
-      border-radius: 50%;
-      border: 3px solid transparent;
-    }
-    .ring-outer  { border-top-color: var(--accent); animation: spin 1s linear infinite; }
-    .ring-middle { inset: 10px; border-right-color: #7c3aed; animation: spin 0.75s linear infinite reverse; }
-    .ring-inner  { inset: 20px; border-bottom-color: #a855f7; animation: spin 0.5s linear infinite; }
-    .ring-dot {
-      position: absolute; inset: 0;
-      display: flex; align-items: center; justify-content: center;
-    }
-    .ring-dot::after {
-      content: '';
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: var(--accent);
-      animation: pulse 1s ease-in-out infinite;
-    }
-
-    @keyframes spin    { to { transform: rotate(360deg); } }
-    @keyframes pulse   { 0%,100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.4); opacity: 0.6; } }
-
-    /* Progress bar */
-    .progress-wrap {
-      width: 200px;
-      animation: fadeIn 0.5s 0.3s ease both;
-    }
-    .progress-track {
-      height: 4px;
-      background: #e5e7eb;
-      border-radius: 99px;
-      overflow: hidden;
-    }
-    .progress-bar {
-      height: 100%;
-      border-radius: 99px;
-      background: linear-gradient(90deg, var(--accent), #7c3aed);
-      width: 0%;
-      /* Fast initial fill then slow crawl — feels responsive immediately */
-      animation: progress 1.8s cubic-bezier(.4,0,.2,1) forwards;
-    }
-    @keyframes progress {
-      0%   { width: 0%; }
-      20%  { width: 55%; }
-      50%  { width: 78%; }
-      80%  { width: 90%; }
-      100% { width: 95%; }
-    }
-
-    .status-text {
-      font-size: 13px;
-      color: var(--muted);
-      animation: fadeIn 0.5s 0.4s ease both;
-      height: 20px;
-      transition: opacity 0.25s;
-    }
-
-    .dots {
-      display: flex; gap: 6px;
-      animation: fadeIn 0.5s 0.5s ease both;
-    }
-    .dot {
-      width: 6px; height: 6px;
-      border-radius: 50%;
-      background: var(--accent);
-      opacity: 0.3;
-      animation: dotBounce 1.2s ease-in-out infinite;
-    }
-    .dot:nth-child(2) { animation-delay: 0.2s; background: #7c3aed; }
-    .dot:nth-child(3) { animation-delay: 0.4s; background: #a855f7; }
-
-    @keyframes dotBounce {
-      0%,80%,100% { transform: scale(1); opacity: 0.3; }
-      40%          { transform: scale(1.5); opacity: 1; }
-    }
-    @keyframes fadeIn {
-      from { opacity: 0; transform: translateY(10px); }
-      to   { opacity: 1; transform: translateY(0); }
-    }
-  </style>
-</head>
-<body>
-  <div class="wrap">
-    <div class="brand">
-      <div class="brand-icon"><i class="ti ti-plane"></i></div>
-      <span class="brand-name">TripBudget</span>
-    </div>
-
-    <div class="spinner-wrap">
-      <div class="ring ring-outer"></div>
-      <div class="ring ring-middle"></div>
-      <div class="ring ring-inner"></div>
-      <div class="ring-dot"></div>
-    </div>
-
-    <div class="progress-wrap">
-      <div class="progress-track">
-        <div class="progress-bar"></div>
-      </div>
-    </div>
-
-    <div class="status-text" id="statusText">Getting your trips ready...</div>
-
-    <div class="dots">
-      <div class="dot"></div>
-      <div class="dot"></div>
-      <div class="dot"></div>
+  <div class="tw-w-[200px] tw-animate-fade-up [animation-delay:0.3s]" aria-hidden="true">
+    <div class="tw-h-1 tw-overflow-hidden tw-rounded-full tw-bg-[#e5e7eb]">
+      <div class="tw-h-full tw-w-0 tw-rounded-full tw-bg-[linear-gradient(90deg,#6366f1,#7c3aed)] tw-animate-fill-bar"></div>
     </div>
   </div>
 
- <script>
-  const messages = [
-    'Getting your trips ready...',
-    'Loading your expenses...',
-    'Crunching the numbers...',
-    'Almost there...',
-  ];
-  let i = 0;
-  const el = document.getElementById('statusText');
-  setInterval(() => {
+  <div id="statusText" role="status" class="tw-h-5 tw-text-[13px] tw-text-muted tw-transition-opacity tw-duration-[250ms] tw-animate-fade-up [animation-delay:0.4s]">Getting your trips ready...</div>
+
+  <div class="tw-flex tw-gap-[6px]" aria-hidden="true">
+    <div class="tw-h-[6px] tw-w-[6px] tw-rounded-full tw-bg-brand tw-opacity-30 tw-animate-dot-bounce"></div>
+    <div class="tw-h-[6px] tw-w-[6px] tw-rounded-full tw-bg-[#7c3aed] tw-opacity-30 tw-animate-dot-bounce [animation-delay:0.2s]"></div>
+    <div class="tw-h-[6px] tw-w-[6px] tw-rounded-full tw-bg-[#a855f7] tw-opacity-30 tw-animate-dot-bounce [animation-delay:0.4s]"></div>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+(function () {
+  var messages = ['Getting your trips ready...', 'Loading your expenses...', 'Crunching the numbers...', 'Almost there...'];
+  var i = 0, el = document.getElementById('statusText');
+  setInterval(function () {
     i = (i + 1) % messages.length;
     el.style.opacity = 0;
-    setTimeout(() => { el.textContent = messages[i]; el.style.opacity = 1; }, 200);
+    setTimeout(function () { el.textContent = messages[i]; el.style.opacity = 1; }, 200);
   }, 1500);
 
-  // Wait for the next page to actually be fetched, THEN redirect
-  const params = new URLSearchParams(window.location.search);
-  const next = params.get('next') || '/';
-
-  fetch(next, { method: 'GET', credentials: 'same-origin' })
-    .then(() => {
-      window.location.href = next;
-    })
-    .catch(() => {
-      // fetch failed (offline?) — redirect anyway after 3s
-      setTimeout(() => { window.location.href = next; }, 3000);
-    });
+  // Only ever forward to a page on this site (a "next=javascript:…" or other-site URL falls back to home).
+  var next = new URLSearchParams(window.location.search).get('next') || '/';
+  try {
+    var u = new URL(next, window.location.origin);
+    next = (u.origin === window.location.origin) ? u.pathname + u.search + u.hash : '/';
+  } catch (e) { next = '/'; }
+  window.location.replace(next);
+})();
 </script>
-</body>
-</html>
+{% endblock %}

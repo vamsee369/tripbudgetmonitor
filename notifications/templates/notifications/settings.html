@@ -1,5 +1,5 @@
 {% extends "notifications/base.html" %}
-{% block title %}Notification settings{% endblock %}
+{% block page_title %}Notification settings{% endblock %}
 {% block heading %}Notification settings{% endblock %}
 {% block tab_settings %}on{% endblock %}
 {% block css %}
@@ -29,7 +29,7 @@
     .save { position:sticky; bottom:0; padding:12px 0; display:flex; justify-content:flex-end; background:linear-gradient(transparent, var(--bg) 40%); }
     @media (max-width:520px) { .matrix .hint { display:none; } .matrix td, .matrix th { padding-left:6px; padding-right:6px; } }
 {% endblock %}
-{% block content %}
+{% block page_content %}
 <div class="card" id="pushCard">
   <h2>📲 Push notifications on this device</h2>
   <p class="sub">Get alerts on your lock screen even when the app is closed.</p>

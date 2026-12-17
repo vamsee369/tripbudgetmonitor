@@ -1,16 +1,15 @@
+{% extends "base.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Sign In — Trip Budget Monitor</title>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <meta name="theme-color" content="#6366f1"/>
+{% block title %}Sign In — Trip Budget Monitor{% endblock %}
+{% block extra_head %}
+  
+
+  
+
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" onload="this.onload=null;this.rel='stylesheet'"/>
+  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"/></noscript>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -332,15 +331,8 @@
 }
 
   </style>
-<script>
-(function(){
-  var t = localStorage.getItem('theme') || 'light';
-  document.documentElement.setAttribute('data-theme', t);
-})();
-</script>
-</head>
-<body>
-
+{% endblock %}
+{% block content %}
 <div class="bg-mesh"></div>
 <div class="orb orb-1"></div>
 <div class="orb orb-2"></div>
@@ -410,5 +402,4 @@
     else { inp.type = 'password'; eye.textContent = '👁'; }
   }
 </script>
-</body>
-</html>
+{% endblock %}

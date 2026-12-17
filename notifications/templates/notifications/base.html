@@ -1,14 +1,7 @@
-{% load static %}<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>{% block title %}Notifications{% endblock %} – Trip Budget</title>
-  <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <meta name="theme-color" content="#6366f1"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
-  <script>try{document.documentElement.setAttribute('data-theme', localStorage.getItem('theme') || 'light');}catch(e){}</script>
+{% extends "base.html" %}
+{% load static %}
+{% block title %}{% block page_title %}Notifications{% endblock %} – Trip Budget{% endblock %}
+{% block extra_head %}
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -49,8 +42,9 @@
     @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
     {% block css %}{% endblock %}
   </style>
-</head>
-<body data-notif-page>
+{% endblock %}
+{% block body_attrs %} data-notif-page{% endblock %}
+{% block content %}
   <div class="topbar">
     <a class="back" href="{% url 'home' %}" aria-label="Back to home"><i class="ti ti-arrow-left"></i></a>
     <h1>{% block heading %}Notifications{% endblock %}</h1>
@@ -61,9 +55,10 @@
       <a class="tab {% block tab_settings %}{% endblock %}" href="{% url 'notifications:settings' %}">Settings</a>
     </nav>
     {% for m in messages %}<div class="flash" role="status">{{ m }}</div>{% endfor %}
-    {% block content %}{% endblock %}
+    {% block page_content %}{% endblock %}
   </div>
-  <script src="{% static 'notifications.js' %}?v=1" defer data-unread="{{ unread|default:0 }}"></script>
+{% endblock %}
+{% block extra_js %}
+<script src="{% static 'notifications.js' %}?v=1" defer data-unread="{{ unread|default:0 }}"></script>
   {% block scripts %}{% endblock %}
-</body>
-</html>
+{% endblock %}

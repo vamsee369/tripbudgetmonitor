@@ -1,0 +1,27 @@
+{# Body of the 403 / 404 pages. Params: code, heading, message #}
+{% include "partials/_status_card_open.html" %}
+  <div class="tw-absolute tw-right-[1.2rem] tw-top-[1.2rem] tw-grid tw-grid-cols-3 tw-gap-[5px]" aria-hidden="true">
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:0.3s]"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:0.6s]"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:0.9s]"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:1.2s]"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:1.5s]"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:1.8s]"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:2.1s]"></div>
+    <div class="tw-h-[5px] tw-w-[5px] tw-rounded-full tw-bg-[#c7d2fe] tw-animate-dot-grid [animation-delay:2.4s]"></div>
+  </div>
+
+  <i class="ti ti-compass tw-mx-auto tw-mb-3 tw-block tw-text-[3rem] tw-text-brand tw-drop-shadow-[0_4px_10px_rgba(99,102,241,0.25)] tw-animate-wobble"></i>
+  <div class="tw-mb-2 tw-bg-[linear-gradient(135deg,#6366f1_0%,#7c3aed_50%,#a855f7_100%)] tw-bg-[length:200%_auto] tw-bg-clip-text tw-text-[length:clamp(5rem,20vw,7.5rem)] tw-font-black tw-leading-none tw-text-transparent tw-animate-grad-move">{{ code }}</div>
+
+  <h1 class="tw-mb-2 tw-text-[1.4rem] tw-font-bold tw-text-ink">{{ heading }}</h1>
+  <p class="tw-mb-5 tw-text-[0.9rem] tw-leading-[1.6] tw-text-muted">{{ message }}</p>
+
+  <div id="bad-url" class="tw-mb-8 tw-break-all tw-rounded-lg tw-border tw-border-solid tw-border-[#fecdd3] tw-bg-[#fff1f2] tw-px-[0.9rem] tw-py-2 tw-text-left tw-font-mono tw-text-[0.82rem] tw-text-[#be185d]">📍 {{ request.path }}</div>
+
+  <div class="tw-flex tw-flex-wrap tw-justify-center tw-gap-3">
+    <a href="/" class="tw-inline-flex tw-items-center tw-gap-[0.4rem] tw-rounded-xl tw-bg-[linear-gradient(135deg,#6366f1,#7c3aed)] tw-px-6 tw-py-[0.7rem] tw-text-[0.9rem] tw-font-semibold tw-text-white tw-no-underline tw-transition tw-duration-[180ms] hover:tw--translate-y-0.5 hover:tw-shadow-[0_8px_22px_rgba(99,102,241,0.25)] active:tw-translate-y-0"><i class="ti ti-home"></i> Go Home</a>
+    <button type="button" onclick="history.back()" class="tw-inline-flex tw-cursor-pointer tw-items-center tw-gap-[0.4rem] tw-rounded-xl tw-border-[1.5px] tw-border-solid tw-border-[#c7d2fe] tw-bg-white tw-px-6 tw-py-[0.7rem] tw-text-[0.9rem] tw-font-semibold tw-text-[#6366f1] tw-transition tw-duration-[180ms] [font-family:inherit] hover:tw--translate-y-0.5 hover:tw-shadow-[0_8px_22px_rgba(99,102,241,0.25)] active:tw-translate-y-0"><i class="ti ti-arrow-left"></i> Go Back</button>
+  </div>
+{% include "partials/_status_card_close.html" %}

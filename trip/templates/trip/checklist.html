@@ -1,13 +1,11 @@
+{% extends "base.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Checklist — {{ trip.name }}</title>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon">
-  <link rel="manifest" href="{% static 'manifest.json' %}">
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+{% block title %}Checklist — {{ trip.name }}{% endblock %}
+{% block extra_head %}
+  
+
+  
+
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -198,9 +196,8 @@
     }
     .save-btn:hover { opacity: 0.9; }
   </style>
-</head>
-<body>
-
+{% endblock %}
+{% block content %}
 <!-- Topbar -->
 <div class="topbar">
   <a href="{% url 'trip_dashboard' trip.id %}" class="topbar-back">
@@ -312,5 +309,4 @@
   const saved = localStorage.getItem('theme') || 'light';
   document.documentElement.setAttribute('data-theme', saved);
 </script>
-</body>
-</html>
+{% endblock %}

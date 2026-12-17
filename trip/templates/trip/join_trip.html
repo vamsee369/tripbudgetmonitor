@@ -1,14 +1,12 @@
+{% extends "base.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Join trip</title>
-  <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <meta name="theme-color" content="#6366f1"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+{% block title %}Join trip{% endblock %}
+{% block extra_head %}
+  
+
+  
+
+  
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -44,8 +42,8 @@
     .pick:last-of-type { border-bottom:none; } .pick b { font-size:.95rem; }
     .btn-ghost { background:var(--accent-lt); color:var(--accent); border:none; padding:12px 18px; border-radius:var(--radius-sm); font-size:.88rem; font-weight:700; cursor:pointer; width:100%; margin-top:12px; }
   </style>
-</head>
-<body>
+{% endblock %}
+{% block content %}
 <div class="topbar">
   <div class="topbar-brand">
     <div style="font-size:1.5rem;">✈️</div>
@@ -95,5 +93,4 @@
   </div>
 {% endif %}
 </div>
-</body>
-</html>
+{% endblock %}

@@ -259,11 +259,12 @@ class SettlementFlowTests(TestCase):
             self.assertIn(needle, html, needle)
 
     def test_page_loader_ignores_upi_scheme_links(self):
-        # The full-screen "Navigating..." overlay must not appear for upi:// / gpay:// links,
-        # otherwise it covers the page and stays there when the payer returns.
+        # Navigation feedback must not trigger for upi:// / gpay:// links (they leave the site for
+        # another app; no page load follows). base.html only reacts to same-site http(s) links, and
+        # the old full-screen overlay (which used to get stuck when the payer came back) is gone.
         html = self.as_user(self.anil_u).get(self.page).content.decode()
-        self.assertIn("a.protocol !== 'http:'", html)
-        self.assertIn("visibilityState === 'visible') loader.style.display = 'none'", html)
+        self.assertIn("u.protocol !== 'http:' && u.protocol !== 'https:'", html)
+        self.assertNotIn('id="page-loader"', html)
 
     def test_nobody_else_gets_the_upi_id_or_app_links(self):
         for user in (self.ravi_u, self.stranger):

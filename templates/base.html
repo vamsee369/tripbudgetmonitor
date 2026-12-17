@@ -1,0 +1,115 @@
+{% load static %}<!DOCTYPE html>
+{% comment %}
+  ─────────────────────────────────────────────────────────────────────────────
+  Trip Budget Monitor – base template
+  Every page extends this file:   {% extends "base.html" %}
+
+  Blocks a page can fill in
+    title        <title> text
+    theme_color  the <meta name="theme-color"> tag (default: indigo)
+    theme_init   script that applies the saved light/dark theme before first paint
+    extra_head   page-specific <style>, <link>, <meta> ...
+    body_attrs   extra attributes for <body>, e.g.  class="..."  (note the leading space)
+    content      the page itself
+    extra_js     scripts that should run after the page content
+
+  ASSET VERSIONS: the static files below carry ?v=… because the service worker caches
+  static files "cache-first". When you rebuild an asset, bump its ?v= here AND the same
+  URL in PRECACHE_ASSETS inside static/service-worker.js (and raise CACHE_NAME there).
+  ─────────────────────────────────────────────────────────────────────────────
+{% endcomment %}
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>{% block title %}Trip Budget Monitor{% endblock %}</title>
+  <link rel="manifest" href="{% static 'manifest.json' %}"/>
+  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
+  {% block theme_color %}<meta name="theme-color" content="#6366f1"/>{% endblock %}
+  {% block theme_init %}<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('theme')||'light');}catch(e){}</script>{% endblock %}
+
+  {# Icons: a ~19 KB self-hosted subset instead of the 800 KB CDN `@latest` font. Rebuild: frontend/build_icons.py #}
+  <link rel="preload" href="{% static 'vendor/tabler/fonts/tabler-icons.subset.woff2' %}?v=3.58.0" as="font" type="font/woff2" crossorigin/>
+  <link rel="stylesheet" href="{% static 'vendor/tabler/tabler-icons.subset.css' %}?v=3.58.0"/>
+  {# Tailwind (prefix tw-, no preflight). Rebuild: cd frontend && npm run build:css #}
+  <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=1"/>
+  {% block extra_head %}{% endblock %}
+</head>
+<body{% block body_attrs %}{% endblock %}>
+{% block content %}{% endblock %}
+
+{# Thin top progress bar: replaces the old full-screen "Navigating…" overlay. Never blocks the page. #}
+<div id="tbm-progress" aria-hidden="true" style="opacity:0"
+     class="tw-pointer-events-none tw-fixed tw-inset-x-0 tw-top-0 tw-z-[99999] tw-h-[3px] tw-transition-opacity tw-duration-200">
+  <div id="tbm-progress-bar" style="width:0"
+       class="tw-h-full tw-rounded-r-full tw-bg-gradient-to-r tw-from-indigo-500 tw-to-violet-600 tw-shadow-[0_0_8px_rgba(99,102,241,0.6)]"></div>
+</div>
+<script>
+(function () {
+  var wrap = document.getElementById('tbm-progress');
+  var bar  = document.getElementById('tbm-progress-bar');
+  if (!wrap || !bar) return;
+
+  var timers = [], active = false, busyForms = [];
+  function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+
+  function start() {
+    if (active) return;
+    active = true;
+    wrap.style.opacity = '1';
+    bar.style.transition = 'none';
+    bar.style.width = '0';
+    void bar.offsetWidth;                                   // restart the transition
+    bar.style.transition = 'width .35s ease-out';
+    bar.style.width = '30%';
+    later(function () { bar.style.width = '55%'; }, 250);
+    later(function () { bar.style.transition = 'width 2.5s ease-out'; bar.style.width = '80%'; }, 700);
+    later(function () { bar.style.transition = 'width 10s ease-out'; bar.style.width = '92%'; }, 3300);
+    later(reset, 20000);                                    // never leave it stuck (cancelled load, download…)
+  }
+  function reset() {
+    for (var i = 0; i < timers.length; i++) clearTimeout(timers[i]);
+    timers = []; active = false;
+    wrap.style.opacity = '0';
+    bar.style.transition = 'none';
+    bar.style.width = '0';
+  }
+
+  // Same-site link clicks (skips #anchors, new tabs, downloads, mailto:/tel:/upi:// … and file exports).
+  document.addEventListener('click', function (e) {
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    var a = e.target.closest ? e.target.closest('a[href]') : null;
+    if (!a || a.hasAttribute('download') || a.hasAttribute('data-no-progress')) return;
+    if (a.target && a.target !== '_self') return;
+    var u;
+    try { u = new URL(a.href, location.href); } catch (err) { return; }
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+    if (u.origin !== location.origin) return;
+    if (u.hash && u.pathname === location.pathname && u.search === location.search) return;   // in-page anchor
+    if (/\/export-pdf\/?$/.test(u.pathname)) return;                                           // file download
+    start();
+  });
+
+  // Form posts: show progress AND stop a second submit while the first is still in flight
+  // (the old full-screen overlay used to do that job by covering the buttons).
+  document.addEventListener('submit', function (e) {
+    var f = e.target;
+    if (!f || f.tagName !== 'FORM') return;
+    if ((f.getAttribute('method') || 'get').toLowerCase() === 'get') return;
+    if ((f.target && f.target !== '_self') || f.hasAttribute('data-no-progress')) return;
+    if (busyForms.indexOf(f) !== -1) { e.preventDefault(); return; }
+    setTimeout(function () {                                // let the page's own handlers run first
+      if (e.defaultPrevented) return;                       // they took over (validation, fetch, confirm…)
+      busyForms.push(f);
+      setTimeout(function () { var i = busyForms.indexOf(f); if (i !== -1) busyForms.splice(i, 1); }, 15000);
+      start();
+    }, 0);
+  });
+
+  // Back/forward cache restores the page as it was: clear any in-flight state.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) { busyForms = []; reset(); } });
+})();
+</script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

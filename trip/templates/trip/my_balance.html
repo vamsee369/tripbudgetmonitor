@@ -1,14 +1,12 @@
+{% extends "base.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>My balance – {{ trip.name }}</title>
-  <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <meta name="theme-color" content="#6366f1"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+{% block title %}My balance – {{ trip.name }}{% endblock %}
+{% block extra_head %}
+  
+
+  
+
+  
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -57,8 +55,8 @@
     .pick { display:flex; justify-content:space-between; align-items:center; padding:11px 0; border-bottom:1px solid var(--border); }
     .pick:last-child { border-bottom:none; } .pick b { font-size:.92rem; }
   </style>
-</head>
-<body>
+{% endblock %}
+{% block content %}
 <div class="topbar">
   <div class="topbar-brand">
     <div style="font-size:1.5rem;">✈️</div>
@@ -227,5 +225,4 @@
   <p class="hint" style="text-align:center;"><a href="{% url 'settlement' trip.id %}" style="color:var(--accent);font-weight:600;">Open the full settlement →</a></p>
 {% endif %}
 </div>
-</body>
-</html>
+{% endblock %}

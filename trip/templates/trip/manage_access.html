@@ -1,14 +1,12 @@
+{% extends "base.html" %}
 {%load static%}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Manage Access – {{ trip.name }}</title>
-  <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <meta name="theme-color" content="#6366f1"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+{% block title %}Manage Access – {{ trip.name }}{% endblock %}
+{% block extra_head %}
+  
+
+  
+
+  
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -166,9 +164,8 @@
     .invite-row { padding: 12px 0; border-bottom: 1px solid var(--border); }
     .invite-row:last-child { border-bottom: none; }
   </style>
-</head>
-<body>
-
+{% endblock %}
+{% block content %}
 <div class="topbar">
   <div class="topbar-brand">
     <div class="brand-icon">✈️</div>
@@ -355,5 +352,4 @@
     else { var el = btn.closest('.invite-row').querySelector('.invite-url'); el.select(); document.execCommand('copy'); done(); }
   }
 </script>
-</body>
-</html>
+{% endblock %}

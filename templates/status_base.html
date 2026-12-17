@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% comment %}
+  Shell for the full-screen "status" pages (404, 403, offline, loading): soft blurred
+  background + (optionally) a centred card. Styled with Tailwind utilities only.
+  Fill:  {% block card %} … {% endblock %}   (use {% block blobs %} to change the glow colours)
+{% endcomment %}
+{% block extra_head %}
+<style>*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}</style>
+{% endblock %}
+{% block body_attrs %} class="tw-relative tw-flex tw-min-h-screen tw-items-center tw-justify-center tw-overflow-hidden tw-bg-canvas tw-font-app"{% endblock %}
+{% block content %}
+  {% block blobs %}
+  <div aria-hidden="true" class="tw-pointer-events-none tw-fixed tw--right-[180px] tw--top-[180px] tw-h-[550px] tw-w-[550px] tw-rounded-full tw-bg-[rgba(99,102,241,0.09)] tw-blur-[90px]"></div>
+  <div aria-hidden="true" class="tw-pointer-events-none tw-fixed tw--bottom-[100px] tw--left-[100px] tw-h-[400px] tw-w-[400px] tw-rounded-full tw-bg-[rgba(236,72,153,0.07)] tw-blur-[90px]"></div>
+  {% endblock %}
+  {% block card %}{% endblock %}
+{% endblock %}

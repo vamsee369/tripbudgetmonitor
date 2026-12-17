@@ -1,5 +1,5 @@
 {% extends "notifications/base.html" %}
-{% block title %}Inbox{% endblock %}
+{% block page_title %}Inbox{% endblock %}
 {% block tab_inbox %}on{% endblock %}
 {% block css %}
     .filters { display:flex; gap:6px; overflow-x:auto; padding-bottom:10px; margin-bottom:6px; -webkit-overflow-scrolling:touch; }
@@ -21,7 +21,7 @@
     .bar { display:flex; gap:8px; flex-wrap:wrap; margin-top:16px; }
     .pager { display:flex; justify-content:space-between; align-items:center; margin-top:14px; font-size:.84rem; color:var(--muted); }
 {% endblock %}
-{% block content %}
+{% block page_content %}
   <div class="filters" role="navigation" aria-label="Filter by type">
     <a class="chip {% if not cat and not only_unread %}on{% endif %}" href="{% url 'notifications:inbox' %}">All</a>
     <a class="chip {% if only_unread %}on{% endif %}" href="?unread=1{% if cat %}&cat={{ cat }}{% endif %}">Unread</a>

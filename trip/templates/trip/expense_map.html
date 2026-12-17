@@ -1,15 +1,14 @@
+{% extends "base.html" %}
 {% load static %}
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Expense Map — {{ trip.name }}</title>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
-  <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@latest/dist/tabler-icons.min.css"/>
+{% block title %}Expense Map — {{ trip.name }}{% endblock %}
+{% block theme_init %}{% endblock %}
+{% block extra_head %}
+  
+
+  
+
   <!-- Leaflet CSS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css"/>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -73,9 +72,8 @@
     .popup-amount { color: #6366f1; font-weight: 800; font-size: 1.05rem; }
     .popup-meta { font-size: .8rem; color: #6b7280; margin-top: 4px; }
   </style>
-</head>
-<body>
-
+{% endblock %}
+{% block content %}
 <!-- Topbar -->
 <div class="topbar">
   <a href="{% url 'trip_dashboard' trip.id %}" class="back-btn">
@@ -122,7 +120,7 @@
 </div>
 
 <!-- Leaflet JS -->
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"></script>
 <script>
 const EXPENSES = {{ expense_json|safe }};
 
@@ -225,5 +223,4 @@ function toggleTheme() {
   if (saved) document.documentElement.setAttribute('data-theme', saved);
 })();
 </script>
-</body>
-</html>
+{% endblock %}

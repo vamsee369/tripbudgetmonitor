@@ -10,7 +10,8 @@
 //                                 is imported below) and wakes any open page
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CACHE_NAME = "tripbudget-v15";
+// v16: pages now share base.html + external CSS/icon files (see PRECACHE_ASSETS).
+const CACHE_NAME = "tripbudget-v16";
 
 // The offline queue/sync engine is shared with the page. If it can't be loaded
 // (e.g. very first install while offline) the SW still works, it just can't
@@ -18,7 +19,13 @@ const CACHE_NAME = "tripbudget-v15";
 try { importScripts("/static/offline-sync.js"); } catch (e) { /* optional */ }
 
 // Static files pre-cached at install time
+// The ?v= values MUST match the ones in templates/base.html (they are the exact URLs the
+// pages request). Bump them together whenever css/tailwind.css or the icon subset change.
 const PRECACHE_ASSETS = [
+  "/static/css/tailwind.css?v=1",
+  "/static/vendor/tabler/tabler-icons.subset.css?v=3.58.0",
+  "/static/vendor/tabler/fonts/tabler-icons.subset.woff2?v=3.58.0",
+  "/static/vendor/tabler/fonts/tabler-icons-filled.subset.woff2?v=3.58.0",
   "/static/manifest.json",
   "/static/trip/images/icon-192x192-v2.png",
   "/static/trip/images/icon-512x512-v2.png",
