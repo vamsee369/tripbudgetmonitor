@@ -530,7 +530,7 @@
     '#tbm-sync-panel{position:fixed;left:14px;bottom:60px;z-index:9999;width:min(360px,calc(100vw - 28px));max-height:60vh;' +
     'overflow:auto;background:#fff;color:#1f2937;border:1px solid #e5e7eb;border-radius:16px;padding:14px;' +
     'box-shadow:0 12px 40px rgba(0,0,0,.25);display:none;font:.85rem/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}' +
-    '[data-theme="dark"] #tbm-sync-panel{background:#1e293b;color:#e5e7eb;border-color:#334155}' +
+    '[data-theme="dark"] #tbm-sync-panel{background:#131724;color:#e8eaf4;border-color:#262c42}' +
     '#tbm-sync-panel h4{margin:0 0 8px;font-size:.95rem}' +
     '.tbm-q-item{border-top:1px solid rgba(128,128,128,.25);padding:9px 0}' +
     '.tbm-q-top{display:flex;justify-content:space-between;gap:8px;font-weight:600}' +

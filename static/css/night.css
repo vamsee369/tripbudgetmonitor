@@ -1,0 +1,227 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   Trip Budget Monitor — NIGHT THEME  ("Midnight Ink")
+   ───────────────────────────────────────────────────────────────────────────
+   ONE shared dark palette for every page. It is loaded from base.html and uses
+   `html[data-theme="dark"]` (specificity 0,1,1) so it always beats the old
+   per-page `[data-theme="dark"]` blocks, whatever order the CSS loads in.
+
+   Design rules (why it is easy on the eyes at night):
+     • No pure black / no pure white. Background is a deep blue-black ink,
+       text is a soft off-white (~88 % luminance), never #fff.
+     • Depth comes from LIGHTNESS STEPS, not borders: bg → card → surface → raised.
+     • Accents are desaturated pastels (periwinkle, mint, coral, amber) so nothing
+       "glows" or vibrates against the dark canvas, yet all text stays WCAG AA.
+     • Tinted status panels are very dark, low-chroma versions of their colour
+       with a bright-but-soft foreground (instead of the old neon-on-maroon look).
+
+   If you rebuild / edit this file, bump  ?v=  in base.html AND the same URL in
+   PRECACHE_ASSETS (static/service-worker.js) and raise CACHE_NAME there.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Palette ─────────────────────────────────────────────────────────── */
+html[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* surfaces (low → high elevation) */
+  --bg:        #0a0c13;   /* app canvas                         */
+  --white:     #131724;   /* cards, top bars, sheets            */
+  --surface:   #1a1f30;   /* inputs, chips, nested blocks       */
+  --raised:    #222840;   /* hover / pressed / popovers         */
+  --border:    #262c42;   /* hairlines                          */
+
+  /* brand */
+  --accent:    #8f9bff;
+  --accent-lt: #1a1f40;
+  --accent-md: #3b4390;
+  --accent-dk: #c5caff;
+
+  /* status colours: soft foreground + very dark tinted panel */
+  --green:     #46d39a;   --green-lt:  #0e2a23;   --green-dk:  #8bebc2;
+  --red:       #ff7b8a;   --red-lt:    #2c141b;   --red-dk:    #ffb3bc;
+  --yellow:    #f4c557;   --yellow-lt: #2a2210;   --yellow-dk: #fbdc8e;
+  --orange:    #ff9d63;   --orange-lt: #2d1c11;   --orange-dk: #ffc5a0;
+  --purple:    #b79cff;   --purple-lt: #241b47;   --purple-dk: #d6c8ff;
+  --sky:       #4fb8f0;   --sky-lt:    #0f2b3f;   --sky-dk:    #7cc9f4;
+  --pink:      #f58ec0;   --pink-lt:   #2e1626;
+
+  /* text */
+  --text:      #e8eaf4;
+  --text-md:   #c3c8da;
+  --muted:     #8d94ac;
+  --muted-lt:  #656c86;
+
+  /* depth */
+  --shadow:    0 10px 32px rgba(0,0,0,.50), 0 1px 0 rgba(255,255,255,.03) inset;
+  --shadow-sm: 0 3px 12px rgba(0,0,0,.38);
+}
+
+/* ── 2. Canvas: faint ambient glow so large areas don't read as flat black ── */
+html[data-theme="dark"] body {
+  background-color: var(--bg);
+  background-image:
+    radial-gradient(900px 520px at 90% -8%, rgba(143,155,255,.085), transparent 62%),
+    radial-gradient(700px 460px at -8% 4%,  rgba(183,156,255,.055), transparent 60%);
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  color: var(--text);
+}
+html[data-theme="dark"] ::selection { background: rgba(143,155,255,.35); color: #fff; }
+html[data-theme="dark"] { -webkit-tap-highlight-color: rgba(143,155,255,.14); }
+
+/* ── 3. Chrome: top bars become frosted glass, cards get a soft top-light ── */
+html[data-theme="dark"] .topbar {
+  background: rgba(19,23,36,.82);
+  -webkit-backdrop-filter: saturate(140%) blur(16px);
+          backdrop-filter: saturate(140%) blur(16px);
+  border-bottom-color: rgba(255,255,255,.06);
+  box-shadow: 0 6px 24px rgba(0,0,0,.35);
+}
+html[data-theme="dark"] .card,
+html[data-theme="dark"] .kpi-box,
+html[data-theme="dark"] .kpi-card,
+html[data-theme="dark"] .stat-card {
+  border-color: var(--border);
+  box-shadow: var(--shadow-sm), inset 0 1px 0 rgba(255,255,255,.035);
+}
+
+/* ── 4. Form controls ───────────────────────────────────────────────────── */
+html[data-theme="dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]),
+html[data-theme="dark"] select,
+html[data-theme="dark"] textarea {
+  background-color: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+html[data-theme="dark"] input::placeholder,
+html[data-theme="dark"] textarea::placeholder { color: var(--muted-lt); opacity: 1; }
+html[data-theme="dark"] input:focus,
+html[data-theme="dark"] select:focus,
+html[data-theme="dark"] textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px rgba(143,155,255,.18);
+  outline: none;
+}
+html[data-theme="dark"] option { background: var(--white); color: var(--text); }
+/* browser autofill would otherwise paint a pale yellow/blue box */
+html[data-theme="dark"] input:-webkit-autofill {
+  -webkit-text-fill-color: var(--text);
+  -webkit-box-shadow: 0 0 0 40px var(--surface) inset;
+  caret-color: var(--text);
+}
+
+/* ── 5. Scrollbars ──────────────────────────────────────────────────────── */
+html[data-theme="dark"] * { scrollbar-color: #343b58 transparent; scrollbar-width: thin; }
+html[data-theme="dark"] ::-webkit-scrollbar { width: 8px; height: 8px; }
+html[data-theme="dark"] ::-webkit-scrollbar-thumb { background: #343b58; border-radius: 8px; }
+
+/* ── 6. Page-specific fixes (hard-coded light colours in the old CSS) ───── */
+/* flash / alert messages */
+html[data-theme="dark"] .msg-success { background: var(--green-lt);  color: var(--green-dk);  border-color: rgba(70,211,154,.35); }
+html[data-theme="dark"] .msg-error   { background: var(--red-lt);    color: var(--red-dk);    border-color: rgba(255,123,138,.35); }
+html[data-theme="dark"] .msg-warning,
+html[data-theme="dark"] .msg-info    { background: var(--yellow-lt); color: var(--yellow-dk); border-color: rgba(244,197,87,.35); }
+html[data-theme="dark"] .error-box,
+html[data-theme="dark"] .error-banner { background: var(--red-lt); color: var(--red-dk); border-color: rgba(255,123,138,.35); }
+html[data-theme="dark"] .sumline.over { color: var(--orange); }
+html[data-theme="dark"] .sum-check.ok  { color: var(--green-dk); }
+html[data-theme="dark"] .sum-check.err { color: var(--red-dk); }
+
+/* home */
+html[data-theme="dark"] .trip-date-badge,
+html[data-theme="dark"] .status-ongoing   { color: var(--yellow-dk); }
+html[data-theme="dark"] .status-completed { color: var(--green-dk); }
+html[data-theme="dark"] .pill-done { background: var(--green-lt); color: var(--green-dk); }
+html[data-theme="dark"] .pill-todo { background: var(--surface);  color: var(--muted); }
+html[data-theme="dark"] .logout-link:hover { background: var(--red-lt); }
+
+/* manage access */
+html[data-theme="dark"] .perm-view   { color: var(--yellow-dk); }
+html[data-theme="dark"] .perm-edit,
+html[data-theme="dark"] .pill-linked { color: var(--green-dk); }
+html[data-theme="dark"] .remove-btn:hover { background: var(--red-lt); }
+
+/* settlement */
+html[data-theme="dark"] .mark-btn       { color: var(--green-dk); }
+html[data-theme="dark"] .mark-btn:hover { background: rgba(70,211,154,.22); }
+html[data-theme="dark"] .pill-green { color: var(--green-dk); }
+html[data-theme="dark"] .pill-red   { color: var(--red-dk); }
+html[data-theme="dark"] .upi-ghost  { background: var(--surface); }
+html[data-theme="dark"] .upi-return { background: var(--white); }
+html[data-theme="dark"] .upi-note   { color: var(--yellow-dk); }
+/* QR codes must stay black-on-white to scan */
+html[data-theme="dark"] .upi-qr img { background: #fff; }
+
+/* split bill */
+html[data-theme="dark"] .badge-equal      { color: var(--green-dk); }
+html[data-theme="dark"] .badge-percentage { color: var(--accent-dk); }
+html[data-theme="dark"] .badge-exact      { color: var(--purple-dk); }
+html[data-theme="dark"] .badge-shares     { color: var(--yellow-dk); }
+
+/* trip dashboard */
+html[data-theme="dark"] .level-caution .alert-icon-wrap { background: rgba(244,197,87,.14); }
+html[data-theme="dark"] .level-warning .alert-icon-wrap { background: rgba(255,157,99,.14); }
+html[data-theme="dark"] .level-danger  .alert-icon-wrap { background: rgba(255,123,138,.14); }
+html[data-theme="dark"] .level-caution .alert-title,
+html[data-theme="dark"] .level-caution .bar-labels { color: var(--yellow-dk); }
+html[data-theme="dark"] .level-warning .alert-title,
+html[data-theme="dark"] .level-warning .bar-labels { color: var(--orange-dk); }
+html[data-theme="dark"] .level-danger  .alert-title,
+html[data-theme="dark"] .level-danger  .bar-labels { color: var(--red-dk); }
+html[data-theme="dark"] .alert-body .alert-sub { color: var(--text-md); }
+html[data-theme="dark"] .r1 { background: rgba(244,197,87,.18);  color: var(--yellow-dk); }
+html[data-theme="dark"] .r2 { background: rgba(195,200,218,.14); color: var(--text-md); }
+html[data-theme="dark"] .r3 { background: rgba(255,157,99,.18);  color: var(--orange-dk); }
+html[data-theme="dark"] .tag-good { color: var(--green-dk); }
+html[data-theme="dark"] .tag-bad  { color: var(--red-dk); }
+html[data-theme="dark"] .exp-icon.cat-transport { background: var(--sky-lt); }
+html[data-theme="dark"] .exp-icon.cat-shopping  { background: var(--pink-lt); }
+html[data-theme="dark"] .sug-title { color: var(--purple-dk); }
+html[data-theme="dark"] .sug-item  { background: var(--surface); border-color: var(--accent-md); }
+html[data-theme="dark"] .sug-text  { color: var(--text-md); }
+
+/* analytics heat-map */
+html[data-theme="dark"] .ins-item { background: var(--surface); border-color: var(--accent-md); }
+html[data-theme="dark"] .ins-text { color: var(--text-md); }
+html[data-theme="dark"] .cal-tag.start-tag { color: var(--green-dk); }
+html[data-theme="dark"] .cal-tag.end-tag   { color: var(--red-dk); }
+html[data-theme="dark"] .cal-tag.event-tag,
+html[data-theme="dark"] .in-soon           { color: var(--yellow-dk); }
+html[data-theme="dark"] .cal-tag.bday-tag  { color: var(--pink); }
+html[data-theme="dark"] .cal-tag.pay-tag   { color: var(--orange-dk); }
+
+/* history */
+html[data-theme="dark"] .btn-green:hover { background: rgba(70,211,154,.22); }
+
+/* map popups */
+html[data-theme="dark"] .popup-amount { color: var(--accent); }
+html[data-theme="dark"] .popup-meta   { color: var(--muted); }
+html[data-theme="dark"] .leaflet-popup-content-wrapper,
+html[data-theme="dark"] .leaflet-popup-tip { background: var(--white); color: var(--text); }
+html[data-theme="dark"] .leaflet-tile-pane { filter: brightness(.78) contrast(1.05) saturate(.85); }
+
+
+/* gradient cards whose light-mode backgrounds were hard-coded */
+html[data-theme="dark"] .budget-alert-card.level-caution { background: linear-gradient(135deg,#2a2210,#231c0d); border-color: rgba(244,197,87,.45); }
+html[data-theme="dark"] .budget-alert-card.level-warning { background: linear-gradient(135deg,#2d1c11,#25170e); border-color: rgba(255,157,99,.45); }
+html[data-theme="dark"] .budget-alert-card.level-danger  { background: linear-gradient(135deg,#2c141b,#241016); border-color: rgba(255,123,138,.45); }
+html[data-theme="dark"] .voice-bar { background: linear-gradient(135deg,#1a1f40,#201a45); border-color: var(--accent-md); }
+html[data-theme="dark"] .cta-card.featured { background: linear-gradient(135deg,#1a1f40,#241c4a); border-color: var(--accent-md); }
+html[data-theme="dark"] .cta-card.featured .cta-title { color: var(--text); }
+html[data-theme="dark"] .cta-card.featured .cta-sub { color: var(--text-md); }
+
+/* inline-styled pastel blocks sprinkled through the templates */
+html[data-theme="dark"] [style*="background:#f5f3ff"],
+html[data-theme="dark"] [style*="background: #f5f3ff"] { background: var(--purple-lt) !important; }
+html[data-theme="dark"] [style*="background:#fef3c7"],
+html[data-theme="dark"] [style*="background: #fef3c7"] { background: var(--yellow-lt) !important; color: var(--yellow-dk) !important; }
+html[data-theme="dark"] [style*="background:#f0fdf4"],
+html[data-theme="dark"] [style*="background: #f0fdf4"] { background: var(--green-lt) !important; }
+html[data-theme="dark"] [style*="background:#fee2e2"],
+html[data-theme="dark"] [style*="background: #fee2e2"] { background: var(--red-lt) !important; color: var(--red-dk) !important; }
+html[data-theme="dark"] [style*="background:#fff;"],
+html[data-theme="dark"] [style*="background: #fff;"] { background: var(--surface) !important; color: var(--green-dk) !important; }
+
+/* ── 7. Calm motion for night use ───────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html[data-theme="dark"] *, html[data-theme="dark"] *::before, html[data-theme="dark"] *::after { animation-duration: .001ms !important; }
+}

@@ -12,14 +12,6 @@
       --text:#1f2937; --text-md:#374151; --muted:#6b7280; --muted-lt:#9ca3af;
       --radius:20px; --radius-sm:12px; --shadow:0 4px 24px rgba(0,0,0,.07);
     }
-    [data-theme="dark"] {
-      --bg:#0f1117; --white:#1a1d27; --surface:#1e2130; --border:#2d3148;
-      --accent:#818cf8; --accent-lt:#1e2040; --accent-md:#4338ca;
-      --green:#34d399; --green-lt:#064e3b; --red:#f87171; --red-lt:#450a0a;
-      --yellow:#fbbf24; --yellow-lt:#451a03;
-      --text:#e5e7eb; --text-md:#d1d5db; --muted:#9ca3af; --muted-lt:#6b7280;
-      --shadow:0 4px 24px rgba(0,0,0,.35);
-    }
     body { font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
     a { color:inherit; }
     [hidden] { display:none !important; }
@@ -46,7 +38,6 @@
 {% block body_attrs %} data-notif-page{% endblock %}
 {% block content %}
   <div class="topbar">
-    <a class="back" href="{% url 'home' %}" aria-label="Back to home"><i class="ti ti-arrow-left"></i></a>
     <h1>{% block heading %}Notifications{% endblock %}</h1>
   </div>
   <div class="wrap">
@@ -59,6 +50,6 @@
   </div>
 {% endblock %}
 {% block extra_js %}
-<script src="{% static 'notifications.js' %}?v=1" defer data-unread="{{ unread|default:0 }}"></script>
+<script src="{% static 'notifications.js' %}?v=2" defer data-unread="{{ unread|default:0 }}"></script>
   {% block scripts %}{% endblock %}
 {% endblock %}

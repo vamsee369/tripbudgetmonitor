@@ -137,37 +137,11 @@
       .trip-row-btns { flex-wrap: wrap; gap: 5px; }
     }
   
-[data-theme="dark"] {
-  --bg:        #0f1117;
-  --white:     #1a1d27;
-  --surface:   #1e2130;
-  --border:    #2d3148;
-  --accent:    #818cf8;
-  --accent-lt: #1e2040;
-  --accent-md: #4338ca;
-  --green:     #34d399;
-  --green-lt:  #064e3b;
-  --red:       #f87171;
-  --red-lt:    #450a0a;
-  --yellow:    #fbbf24;
-  --yellow-lt: #451a03;
-  --purple:    #a78bfa;
-  --purple-lt: #2e1065;
-  --orange:    #fb923c;
-  --orange-lt: #431407;
-  --text:      #e5e7eb;
-  --text-md:   #d1d5db;
-  --muted:     #9ca3af;
-  --muted-lt:  #6b7280;
-  --shadow:    0 4px 24px rgba(0,0,0,.35);
-  --shadow-sm: 0 2px 8px rgba(0,0,0,.25);
-}
 
   </style>
 {% endblock %}
 {% block content %}
 <div class="topbar">
-  <a href="{% url 'home' %}" class="topbar-back"><i class="ti ti-arrow-left"></i> Home</a>
   <div class="topbar-title">
     <h1>Trip History</h1>
     <p>All your trips · latest first</p>
@@ -323,9 +297,9 @@
   {% endif %}
   </div>
 
-  <a href="{% url 'home' %}" style="display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-size:.85rem;font-weight:600;text-decoration:none;justify-content:center;">
+  <!--<a href="{% url 'home' %}" style="display:inline-flex;align-items:center;gap:6px;color:var(--accent);font-size:.85rem;font-weight:600;text-decoration:none;justify-content:center;">
     <i class="ti ti-arrow-left"></i> Back to Home
-  </a>
+  </a>-->
 </div>
 
 <script>

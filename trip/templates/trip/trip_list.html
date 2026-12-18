@@ -26,15 +26,6 @@
       --radius:22px; --radius-sm:12px;
       --serif:'Playfair Display', Georgia, 'Times New Roman', serif;
     }
-    [data-theme="dark"] {
-      --bg:#0f1117; --white:#1a1d27; --surface:#1e2130; --border:#2d3148;
-      --accent:#818cf8; --accent-lt:#1e2040; --accent-md:#4338ca;
-      --green:#34d399; --green-lt:#064e3b; --green-dk:#a7f3d0;
-      --red:#f87171; --red-lt:#450a0a; --red-dk:#fecaca;
-      --yellow:#fbbf24; --yellow-lt:#451a03; --yellow-dk:#fde68a;
-      --text:#e5e7eb; --text-md:#d1d5db; --muted:#9ca3af; --muted-lt:#6b7280;
-      --shadow:0 4px 24px rgba(0,0,0,.35); --shadow-sm:0 2px 8px rgba(0,0,0,.25);
-    }
     body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; }
     a { color:inherit; }
 
@@ -212,7 +203,6 @@
 {% endblock %}
 {% block content %}
 <div class="topbar">
-  <a href="{% url 'home' %}" class="topbar-back"><i class="ti ti-arrow-left"></i> Home</a>
   <div class="topbar-spacer"></div>
   <a href="{% url 'trip_history' %}" class="topbar-back"><i class="ti ti-history"></i> Trip History</a>
   <a href="{% url 'make_trip' %}" class="topbar-action"><i class="ti ti-plus"></i> New</a>

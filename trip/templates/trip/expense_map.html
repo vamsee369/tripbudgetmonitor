@@ -22,13 +22,6 @@
       --radius: 16px; --radius-sm: 10px;
       --shadow: 0 4px 24px rgba(0,0,0,.07);
     }
-    [data-theme="dark"] {
-      --bg: #0f1117; --white: #1a1d27; --surface: #1e2130; --border: #2d3148;
-      --accent: #818cf8; --accent-lt: #1e2040;
-      --green: #34d399; --green-lt: #064e3b;
-      --text: #e5e7eb; --text-md: #d1d5db; --muted: #9ca3af;
-      --shadow: 0 4px 24px rgba(0,0,0,.4);
-    }
     body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
 
     /* Topbar */
@@ -76,9 +69,6 @@
 {% block content %}
 <!-- Topbar -->
 <div class="topbar">
-  <a href="{% url 'trip_dashboard' trip.id %}" class="back-btn">
-    <i class="ti ti-arrow-left"></i> Dashboard
-  </a>
   <span class="topbar-title">📍 Expense Map — {{ trip.name }}</span>
   <button class="theme-btn" onclick="toggleTheme()" title="Toggle dark mode">🌙</button>
 </div>

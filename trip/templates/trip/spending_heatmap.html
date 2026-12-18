@@ -369,40 +369,12 @@ body { font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:
   .pay-grid { grid-template-columns:1fr 1fr; }
 }
 
-[data-theme="dark"] {
-  --bg:        #0f1117;
-  --white:     #1a1d27;
-  --surface:   #1e2130;
-  --border:    #2d3148;
-  --accent:    #818cf8;
-  --accent-lt: #1e2040;
-  --accent-md: #4338ca;
-  --green:     #34d399;
-  --green-lt:  #064e3b;
-  --red:       #f87171;
-  --red-lt:    #450a0a;
-  --yellow:    #fbbf24;
-  --yellow-lt: #451a03;
-  --purple:    #a78bfa;
-  --purple-lt: #2e1065;
-  --orange:    #fb923c;
-  --orange-lt: #431407;
-  --text:      #e5e7eb;
-  --text-md:   #d1d5db;
-  --muted:     #9ca3af;
-  --muted-lt:  #6b7280;
-  --shadow:    0 4px 24px rgba(0,0,0,.35);
-  --shadow-sm: 0 2px 8px rgba(0,0,0,.25);
-}
 
   </style>
 {% endblock %}
 {% block content %}
 <!-- Topbar -->
 <div class="topbar">
-  <a href="{% url 'trip_dashboard' trip.id %}" class="topbar-back">
-    <i class="ti ti-arrow-left"></i>
-  </a>
   <div class="topbar-title">
     <h1>📊 Analytics</h1>
     <p>{{ trip.name }} · {{ trip.destination }}</p>

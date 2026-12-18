@@ -62,7 +62,6 @@
     <div style="font-size:1.5rem;">✈️</div>
     <div><div class="bname">Trip Budget Monitor</div><div class="btag">Smart travel spending tracker</div></div>
   </div>
-  <a href="{% url 'trip_dashboard' trip.id %}" class="back-link"><i class="ti ti-arrow-left" style="font-size:.85rem;"></i> Back</a>
 </div>
 <div class="page">
   {% for m in messages %}<div class="msg msg-{{ m.tags }}">{{ m }}</div>{% endfor %}

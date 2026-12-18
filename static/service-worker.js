@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 // v16: pages now share base.html + external CSS/icon files (see PRECACHE_ASSETS).
-const CACHE_NAME = "tripbudget-v16";
+const CACHE_NAME = "tripbudget-v17";
 
 // The offline queue/sync engine is shared with the page. If it can't be loaded
 // (e.g. very first install while offline) the SW still works, it just can't
@@ -23,6 +23,7 @@ try { importScripts("/static/offline-sync.js"); } catch (e) { /* optional */ }
 // pages request). Bump them together whenever css/tailwind.css or the icon subset change.
 const PRECACHE_ASSETS = [
   "/static/css/tailwind.css?v=1",
+  "/static/css/night.css?v=1",
   "/static/vendor/tabler/tabler-icons.subset.css?v=3.58.0",
   "/static/vendor/tabler/fonts/tabler-icons.subset.woff2?v=3.58.0",
   "/static/vendor/tabler/fonts/tabler-icons-filled.subset.woff2?v=3.58.0",
@@ -434,7 +435,7 @@ function offlineFallbackHTML() {
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width,initial-scale=1"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"/>
   <title>Offline – TripBudget</title>
   <style>
     body{font-family:system-ui,sans-serif;background:#f0f4f8;display:flex;

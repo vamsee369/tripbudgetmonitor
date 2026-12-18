@@ -31,7 +31,7 @@ cloudinary.config(
 # Security
 # ---------------------------
 SECRET_KEY = os.environ.get("SECRET_KEY")
-DEBUG = False
+DEBUG = True
 ALLOWED_HOSTS = [
     'tripexpensetracker.onrender.com',
     "localhost",
@@ -62,6 +62,9 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
+    # Compresses HTML/JSON responses (~70% smaller). Placed after WhiteNoise so static files
+    # (already pre-compressed) are served by WhiteNoise and never pass through it.
+    "django.middleware.gzip.GZipMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -99,7 +102,13 @@ WSGI_APPLICATION = "tripbudgetmonitor.wsgi.application"
 # ---------------------------
 DATABASES = {
     "default": dj_database_url.parse(
-        os.getenv("DATABASE_URL")
+        os.getenv("DATABASE_URL"),
+        # Keep the database connection open between requests (10 min) instead of opening a
+        # new one for every page view - the biggest per-request saving with a hosted Postgres.
+        conn_max_age=600,
+        # Re-check a reused connection before using it, so a connection the server closed
+        # while idle is replaced instead of causing an error.
+        conn_health_checks=True,
     )
 }
 

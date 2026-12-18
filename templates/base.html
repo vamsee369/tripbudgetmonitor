@@ -21,7 +21,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8"/>
-  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
   <title>{% block title %}Trip Budget Monitor{% endblock %}</title>
   <link rel="manifest" href="{% static 'manifest.json' %}"/>
   <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
@@ -33,6 +33,16 @@
   <link rel="stylesheet" href="{% static 'vendor/tabler/tabler-icons.subset.css' %}?v=3.58.0"/>
   {# Tailwind (prefix tw-, no preflight). Rebuild: cd frontend && npm run build:css #}
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=1"/>
+  {# Shared dark theme ("Midnight Ink"). Loaded AFTER tailwind, wins over any per-page rules via html[data-theme]. #}
+  <link rel="stylesheet" href="{% static 'css/night.css' %}?v=1"/>
+  <style>
+    /* ── Zoom lock ─────────────────────────────────────────────────────────
+       pan-x/pan-y = scrolling only: no pinch-zoom, no double-tap zoom.
+       (iOS Safari ignores user-scalable=no, so the script at the bottom backs it up.) */
+    html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+    /* Map keeps its own pinch/drag handling. */
+    .leaflet-container { touch-action: none; }
+  </style>
   {% block extra_head %}{% endblock %}
 </head>
 <body{% block body_attrs %}{% endblock %}>
@@ -108,6 +118,29 @@
 
   // Back/forward cache restores the page as it was: clear any in-flight state.
   window.addEventListener('pageshow', function (e) { if (e.persisted) { busyForms = []; reset(); } });
+})();
+</script>
+<script>
+/* Zoom lock for iOS (ignores user-scalable=no) + keep the browser bar colour in step with the theme. */
+(function () {
+  function allowed(t) { return t && t.closest && t.closest('.leaflet-container'); }      // the map may pinch
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach(function (n) {
+    document.addEventListener(n, function (e) { if (!allowed(e.target)) e.preventDefault(); }, { passive: false });
+  });
+  document.addEventListener('touchmove', function (e) {
+    if ((e.touches && e.touches.length > 1) && !allowed(e.target)) e.preventDefault();
+  }, { passive: false });
+  document.addEventListener('wheel', function (e) { if (e.ctrlKey && !allowed(e.target)) e.preventDefault(); }, { passive: false }); // desktop ctrl+wheel
+
+  var LIGHT = null;
+  function syncThemeColor() {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+    if (LIGHT === null) LIGHT = m.getAttribute('content') || '#6366f1';
+    m.setAttribute('content', document.documentElement.getAttribute('data-theme') === 'dark' ? '#0a0c13' : LIGHT);
+  }
+  syncThemeColor();
+  new MutationObserver(syncThemeColor).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 })();
 </script>
 {% block extra_js %}{% endblock %}

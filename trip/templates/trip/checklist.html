@@ -26,19 +26,6 @@
       --shadow:    0 4px 24px rgba(0,0,0,.07);
     }
 
-    [data-theme="dark"] {
-      --bg:        #0f172a;
-      --white:     #1e293b;
-      --border:    #334155;
-      --accent:    #818cf8;
-      --accent-lt: #1e1b4b;
-      --green:     #34d399;
-      --green-lt:  #064e3b;
-      --purple:    #a78bfa;
-      --purple-lt: #2e1065;
-      --text:      #f1f5f9;
-      --muted:     #94a3b8;
-    }
 
     body {
       font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
@@ -200,9 +187,6 @@
 {% block content %}
 <!-- Topbar -->
 <div class="topbar">
-  <a href="{% url 'trip_dashboard' trip.id %}" class="topbar-back">
-    <i class="ti ti-arrow-left"></i>
-  </a>
   <div>
     <div class="topbar-title">Pre-Trip Checklist</div>
     <div class="topbar-sub">{{ trip.name }} · {{ trip.destination }}</div>
