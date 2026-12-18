@@ -5,6 +5,10 @@ from datetime import timedelta
 from decimal import Decimal as D
 from unittest import mock
 
+import re
+from pathlib import Path
+
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.urls import reverse
@@ -252,8 +256,17 @@ class SettlementFlowTests(TestCase):
         return self.client.get(reverse("settlement_qr", args=[self.trip.id]), params)
 
     # ── device-aware panel, return prompt, UTR ───────────────────────────────
+    @staticmethod
+    def with_linked_scripts(html):
+        """The page's HTML plus the contents of the static page scripts it links to (page JS lives
+        in cached files under static/js/, not inline)."""
+        extra = ""
+        for rel in re.findall(r'src="/static/(js/[^"?]+)', html):
+            extra += (Path(settings.BASE_DIR) / "static" / rel).read_text()
+        return html + extra
+
     def test_payer_page_has_app_buttons_copy_buttons_and_return_prompt(self):
-        html = self.as_user(self.anil_u).get(self.page).content.decode()
+        html = self.with_linked_scripts(self.as_user(self.anil_u).get(self.page).content.decode())
         for needle in ("gpay://upi/pay?", "phonepe://pay?", "paytmmp://pay?", "upi-return",
                        'data-copy="ravi@okicici"', 'data-copy="300.00"', "visibilitychange"):
             self.assertIn(needle, html, needle)
@@ -262,8 +275,9 @@ class SettlementFlowTests(TestCase):
         # Navigation feedback must not trigger for upi:// / gpay:// links (they leave the site for
         # another app; no page load follows). base.html only reacts to same-site http(s) links, and
         # the old full-screen overlay (which used to get stuck when the payer came back) is gone.
-        html = self.as_user(self.anil_u).get(self.page).content.decode()
-        self.assertIn("u.protocol !== 'http:' && u.protocol !== 'https:'", html)
+        html = self.with_linked_scripts(self.as_user(self.anil_u).get(self.page).content.decode())
+        self.assertIn("js/shell.js", html)          # the shared navigation script is on the page...
+        self.assertIn("u.protocol !== 'http:' && u.protocol !== 'https:'", html)   # ...and ignores non-http links
         self.assertNotIn('id="page-loader"', html)
 
     def test_nobody_else_gets_the_upi_id_or_app_links(self):

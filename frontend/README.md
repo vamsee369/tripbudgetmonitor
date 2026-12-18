@@ -24,3 +24,18 @@ static files cache-first, so an un-bumped URL keeps showing the old file on phon
 ```
 Tailwind utilities are prefixed: `tw-flex`, `tw-bg-panel`, `tw-text-ink` (colours follow the page's
 light/dark CSS variables). Preflight is off, so Tailwind never restyles existing pages.
+
+## Page CSS / JS (cached files, not inline)
+Each page's own CSS and JavaScript live in `static/css/pages/<page>.css` and `static/js/pages/<page>.js`
+(shared navigation script: `static/js/shell.js`). Edit those files, not the HTML, then run:
+
+```bash
+python3 frontend/bump_assets.py          # refreshes every ?v=<hash> and the offline precache list
+python3 frontend/bump_assets.py --check  # verifies versions are current (changes nothing)
+```
+and raise `CACHE_NAME` in `static/service-worker.js`.
+
+Values that Django has to inject into a script (a trip id, a URL, a CSRF token, JSON data) are passed in a
+tiny inline `<script>window.TBM_PAGE = Object.assign(window.TBM_PAGE || {}, {...})</script>` placed just
+above the page's script tag; the cached file reads `window.TBM_PAGE.<name>`. Never put `{{ }}` / `{% %}`
+inside a `.js` file - static files are not rendered by Django.

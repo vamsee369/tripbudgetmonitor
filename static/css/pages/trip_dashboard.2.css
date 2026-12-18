@@ -1,0 +1,52 @@
+
+    .feed-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding: 11px 0;
+      border-bottom: 1px solid var(--border);
+      position: relative;
+    }
+    .feed-item:last-child { border-bottom: none; }
+    .feed-dot {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+    }
+    .feed-dot.expense    { background: var(--accent-lt); }
+    .feed-dot.split      { background: var(--yellow-lt); }
+    .feed-dot.settlement { background: var(--green-lt); }
+    .feed-body { flex: 1; min-width: 0; }
+    .feed-title {
+      font-size: .88rem;
+      font-weight: 600;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .feed-meta  { font-size: .77rem; color: var(--muted); margin-top: 2px; }
+    .feed-time  { font-size: .71rem; color: var(--muted-lt); margin-top: 2px; }
+    .feed-amount {
+      font-size: .88rem;
+      font-weight: 700;
+      color: var(--accent);
+      flex-shrink: 0;
+      align-self: center;
+    }
+    #activity-list.collapsed { display: none; }
+    .feed-skeleton {
+      height: 48px;
+      background: linear-gradient(90deg, var(--border) 25%, var(--surface) 50%, var(--border) 75%);
+      background-size: 200% 100%;
+      animation: shimmer 1.2s infinite;
+      border-radius: 10px;
+      margin-bottom: 8px;
+    }
+    @keyframes shimmer { to { background-position: -200% 0; } }
+  
