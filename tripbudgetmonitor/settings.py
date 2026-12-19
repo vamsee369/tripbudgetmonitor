@@ -31,7 +31,7 @@ cloudinary.config(
 # Security
 # ---------------------------
 SECRET_KEY = os.environ.get("SECRET_KEY")
-DEBUG = True
+DEBUG = False
 ALLOWED_HOSTS = [
     'tripexpensetracker.onrender.com',
     "localhost",
