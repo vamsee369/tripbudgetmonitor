@@ -13,7 +13,8 @@
 // v16: pages now share base.html + external CSS/icon files (see PRECACHE_ASSETS).
 // v18: page CSS/JS moved out of the HTML into cached files (see PRECACHE_ASSETS).
 // v19: shared checklist, dd/mm/yyyy date picker (flatpickr), checklist button in notifications.js.
-const CACHE_NAME = "tripbudget-v19";
+// v20: new Royal Enfield favicon + app icons.
+const CACHE_NAME = "tripbudget-v20";
 
 // The offline queue/sync engine is shared with the page. If it can't be loaded
 // (e.g. very first install while offline) the SW still works, it just can't
@@ -50,8 +51,14 @@ const PRECACHE_ASSETS = [
   "/static/js/shell.js?v=ef0f0159",
   // <page-assets:end>
   "/static/manifest.json",
-  "/static/trip/images/icon-192x192-v2.png",
-  "/static/trip/images/icon-512x512-v2.png",
+  "/static/trip/images/icon-192x192-v3.png",
+  "/static/trip/images/icon-512x512-v3.png",
+  "/static/trip/images/icon-maskable-192x192-v3.png",
+  "/static/trip/images/icon-maskable-512x512-v3.png",
+  "/static/icons/favicon.ico?v=3",
+  "/static/icons/favicon-32.png?v=3",
+  "/static/icons/favicon-16.png?v=3",
+  "/static/icons/apple-touch-icon.png?v=3",
 ];
 
 // ── URL Classification ────────────────────────────────────────────────────────
@@ -223,8 +230,8 @@ self.addEventListener("push", (event) => {
   const title = data.title || "Trip Budget Monitor";
   const options = {
     body: data.body || "",
-    icon: data.icon || "/static/trip/images/icon-192x192-v2.png",
-    badge: data.badge || "/static/trip/images/icon-192x192-v2.png",
+    icon: data.icon || "/static/trip/images/icon-192x192-v3.png",
+    badge: data.badge || "/static/icons/badge-96.png",
     tag: data.tag || undefined,
     renotify: !!data.tag,
     timestamp: data.ts || Date.now(),

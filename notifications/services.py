@@ -195,8 +195,8 @@ def push_payload(row):
         "nid": row.id,
         "url": row.url or "/notifications/",
         "tag": f"{row.kind}:{row.trip_id or 0}" if collapse else f"n{row.id}",
-        "icon": "/static/trip/images/icon-192x192-v2.png",
-        "badge": "/static/trip/images/icon-192x192-v2.png",
+        "icon": "/static/trip/images/icon-192x192-v3.png",
+        "badge": "/static/icons/badge-96.png",
         "ts": int(row.created_at.timestamp() * 1000),
     }
 

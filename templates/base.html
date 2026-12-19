@@ -27,7 +27,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"/>
   <title>{% block title %}Trip Budget Monitor{% endblock %}</title>
   <link rel="manifest" href="{% static 'manifest.json' %}"/>
-  <link rel="shortcut icon" href="{% static 'icons/favicon.png' %}" type="image/x-icon"/>
+  <link rel="icon" href="{% static 'icons/favicon.ico' %}?v=3" sizes="any"/>
+  <link rel="icon" type="image/png" sizes="32x32" href="{% static 'icons/favicon-32.png' %}?v=3"/>
+  <link rel="icon" type="image/png" sizes="16x16" href="{% static 'icons/favicon-16.png' %}?v=3"/>
+  <link rel="apple-touch-icon" sizes="180x180" href="{% static 'icons/apple-touch-icon.png' %}?v=3"/>
   {% block theme_color %}<meta name="theme-color" content="#6366f1"/>{% endblock %}
   {% block theme_init %}<script>try{document.documentElement.setAttribute('data-theme',localStorage.getItem('theme')||'light');}catch(e){}</script>{% endblock %}
 
