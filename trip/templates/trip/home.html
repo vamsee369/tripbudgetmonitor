@@ -7,7 +7,7 @@
   
 
   
-  <link rel="stylesheet" href="{% static 'css/pages/home.css' %}?v=1affebb5"/>
+  <link rel="stylesheet" href="{% static 'css/pages/home.css' %}?v=99ffa7c4"/>
 {% endblock %}
 {% block content %}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false"><defs><linearGradient id="wi-cloud" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="38"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c3cfe0"/></linearGradient><linearGradient id="wi-cloudg" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="38"><stop offset="0" stop-color="#dbe2ec"/><stop offset="1" stop-color="#8f9cb0"/></linearGradient><linearGradient id="wi-cloudd" gradientUnits="userSpaceOnUse" x1="0" y1="16" x2="0" y2="38"><stop offset="0" stop-color="#9aa5b8"/><stop offset="1" stop-color="#4f5a6e"/></linearGradient><radialGradient id="wi-sun"><stop offset="0" stop-color="#fff7c4"/><stop offset="0.6" stop-color="#ffd23f"/><stop offset="1" stop-color="#ffa21f"/></radialGradient><linearGradient id="wi-moon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffbe8"/><stop offset="1" stop-color="#c9d3ec"/></linearGradient><linearGradient id="tb-plane-g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d7defa"/></linearGradient><symbol id="tb-plane" viewBox="0 0 64 64"><path d="M32 2.5c2.3 0 3.6 3 3.6 8.2v33.6c0 5.8-1.5 11.6-3.6 17.2-2.1-5.6-3.6-11.4-3.6-17.2V10.7C28.4 5.5 29.7 2.5 32 2.5z" fill="url(#tb-plane-g)"/><path d="M28.4 23.5 3 40.2v4.3l25.4-8.6zM35.6 23.5 61 40.2v4.3l-25.4-8.6z" fill="url(#tb-plane-g)"/><path d="M29 49.5 15.5 57v3.2l13.5-3.6zM35 49.5 48.5 57v3.2l-13.5-3.6z" fill="url(#tb-plane-g)"/><ellipse cx="15.5" cy="33" rx="2.4" ry="5" fill="#b9c4ee"/><ellipse cx="48.5" cy="33" rx="2.4" ry="5" fill="#b9c4ee"/><path d="M30.3 8.6c.5-1.5 2.9-1.5 3.4 0l.5 2.4c-1.4-.7-2.9-.7-4.4 0z" fill="#4a5599"/><path d="M32 12v30" stroke="#c4cdf2" stroke-width=".8" stroke-linecap="round"/></symbol></defs></svg>
@@ -16,10 +16,46 @@
 <div class="topbar">
   <div class="topbar-brand">
     <div class="brand-icon">
-      <svg class="brand-plane" viewBox="0 0 36 36" aria-hidden="true">
-        <path class="brand-trail" d="M9 27.5 L3 33.5"/>
-        <g transform="rotate(45 18 18)"><use href="#tb-plane" x="6" y="5" width="24" height="24"/></g>
-      </svg>
+      <div class="bike-box">
+        <svg class="brand-scene" viewBox="120 14 820 546" role="img" aria-label="Rider on a Royal Enfield Classic riding along the road">
+          <defs><linearGradient id="bk-beam" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#fff3b0" stop-opacity=".75"/><stop offset="1" stop-color="#fff3b0" stop-opacity="0"/></linearGradient></defs>
+          <!-- night sky (dark theme only) -->
+          <g class="night"><path d="M214 70 A26 26 0 1 0 236 112 A21 21 0 1 1 214 70 Z" fill="#f4efcf"/><circle cx="360" cy="70" r="3"/><circle cx="470" cy="104" r="2.5"/><circle cx="820" cy="80" r="3"/><circle cx="900" cy="130" r="2.5"/><circle cx="700" cy="60" r="2"/></g>
+          <!-- road + speed lines (scroll right-to-left at the wheel's ground speed) -->
+          <line class="rd-edge" x1="120" y1="537" x2="940" y2="537"/>
+          <line class="rd-dash" x1="120" y1="553" x2="940" y2="553"/>
+          <line class="speed s1" x1="120" y1="150" x2="940" y2="150"/>
+          <line class="speed s2" x1="120" y1="262" x2="940" y2="262"/>
+          <line class="speed s3" x1="120" y1="372" x2="940" y2="372"/>
+          <ellipse class="ground-shadow" cx="545" cy="539" rx="340" ry="9"/>
+          <!-- exhaust puffs -->
+          <g class="puffs"><circle class="puff p1" cx="196" cy="440" r="9"/><circle class="puff p2" cx="196" cy="440" r="9"/><circle class="puff p3" cx="196" cy="440" r="9"/></g>
+          <!-- wheels stay planted on the road; only the body rides the suspension -->
+          <g class="wheels">
+            <g class="wheel" style="transform-origin:299px 414px"><path d="M319 414L374 451M319 417L380 391M318 421L357 474M316 424L383 420M314 427L333 491M312 429L376 448M309 431L305 498M306 433L359 472M302 434L276 495M299 434L336 489M296 434L250 482M292 433L308 498M289 431L229 461M286 429L279 496M284 427L217 434M282 424L252 484M280 421L215 405M279 417L231 463M279 414L224 377M279 411L218 437M280 407L241 354M282 404L215 408M284 401L265 337M286 399L222 380M289 397L293 330M292 395L239 356M296 394L322 333M299 394L262 339M302 394L348 346M306 395L290 330M309 397L369 367M312 399L319 332M314 401L381 394M316 404L346 344M318 407L383 423M319 411L367 365"/><circle class="tread" cx="299" cy="414" r="112"/></g>
+            <g class="wheel" style="transform-origin:786px 414px"><path d="M806 414L861 451M806 417L867 391M805 421L844 474M803 424L870 420M801 427L820 491M799 429L863 448M796 431L792 498M793 433L846 472M789 434L763 495M786 434L823 489M783 434L737 482M779 433L795 498M776 431L716 461M773 429L766 496M771 427L704 434M769 424L739 484M767 421L702 405M766 417L718 463M766 414L711 377M766 411L705 437M767 407L728 354M769 404L702 408M771 401L752 337M773 399L709 380M776 397L780 330M779 395L726 356M783 394L809 333M786 394L749 339M789 394L835 346M793 395L777 330M796 397L856 367M799 399L806 332M801 401L868 394M803 404L833 344M805 407L870 423M806 411L854 365"/><circle class="tread" cx="786" cy="414" r="112"/></g>
+          </g>
+          <g class="bike-body">
+            <image class="brand-body" href="{% static 'img/royal_enfield_classic.svg' %}?v=2" x="120" y="60" width="820" height="500"/>
+            <polygon class="beam" points="742,210 940,120 940,300"/>
+            <g class="rider">
+              <!-- plain black silhouette rider: far leg/arm, torso + full-face helmet, near leg/arm -->
+              <path class="p-pants far" d="M478 238 L548 292 L506 414"/>
+              <path class="p-boot far" d="M500 428 L498 408 L520 404 L552 418 L554 432 Z"/>
+              <path class="p-sleeve far" d="M524 148 L566 178 L618 172"/>
+              <g transform="translate(478 238) scale(.8) translate(-478 -238)">
+                <path class="p-jacket" d="M450 242 C424 190 468 122 526 94 C568 78 594 112 574 146 C550 188 528 222 514 254 Z"/>
+                <path class="p-neck" d="M544 104 L556 120"/>
+                <path class="p-helmet" d="M526 82 C524 46 550 28 580 32 C610 36 624 64 620 90 C616 106 602 112 586 112 L548 112 C534 112 527 98 526 82 Z"/>
+              </g>
+              <path class="p-pants" d="M478 240 L560 292 L514 416"/>
+              <path class="p-boot" d="M500 432 L500 410 L524 406 L556 420 L558 436 Z"/>
+              <path class="p-sleeve" d="M520 150 L562 180 L620 172"/>
+              <circle class="p-glove" cx="622" cy="171" r="11"/>
+            </g>
+          </g>
+        </svg>
+      </div>
     </div>
   </div>
   <div class="topbar-right">
