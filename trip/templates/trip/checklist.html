@@ -2,119 +2,29 @@
 {% load static %}
 {% block title %}Checklist — {{ trip.name }}{% endblock %}
 {% block extra_head %}
-  
-
-  
-
-  <link rel="stylesheet" href="{% static 'css/pages/checklist.css' %}?v=4a10d2ff"/>
+  <meta name="csrf-token" content="{{ csrf_token }}"/>
+  <link rel="stylesheet" href="{% static 'css/pages/checklist.css' %}?v=c1be21fa"/>
 {% endblock %}
 {% block content %}
-<!-- Topbar -->
 <div class="topbar">
-  <div>
-    <div class="topbar-title">Pre-Trip Checklist</div>
+  <a href="{% url 'trip_dashboard' trip.id %}" class="topbar-back" aria-label="Back to trip">
+    <i class="ti ti-arrow-left"></i>
+  </a>
+  <div class="topbar-titles">
+    <div class="topbar-title">Trip Checklist</div>
     <div class="topbar-sub">{{ trip.name }} · {{ trip.destination }}</div>
   </div>
 </div>
 
-<div class="wrap">
+<main class="wrap" id="cl-app"
+      data-trip="{{ trip.id }}"
+      data-state-url="{% url 'checklist_state' trip.id %}"
+      data-add-url="{% url 'checklist_item_add' trip.id %}">
+  <noscript><p class="cl-note">The checklist needs JavaScript to be turned on.</p></noscript>
+</main>
 
-  <!-- Progress ring -->
-  <div class="progress-card">
-    <div class="ring-wrap">
-      {% with circ=188 %}
-      {% with offset=circ|add:0 %}
-      <svg viewBox="0 0 72 72" width="72" height="72">
-        <circle class="ring-bg" cx="36" cy="36" r="30"/>
-        <circle class="ring-fg" cx="36" cy="36" r="30"
-          stroke-dasharray="188"
-          stroke-dashoffset="{{ circ }}"
-          id="progressRing"/>
-      </svg>
-      {% endwith %}
-      {% endwith %}
-      <div class="ring-label" id="ringLabel">{{ done }}/{{ total }}</div>
-    </div>
-    <div class="progress-text">
-      <div class="p-title">{{ done }} of {{ total }} items ready</div>
-      <div class="p-sub">
-        {% if percent == 100 %}
-          🎉 You're all set for the trip!
-        {% elif percent >= 70 %}
-          Almost there — a few things left.
-        {% elif percent >= 40 %}
-          Good progress, keep going!
-        {% else %}
-          Let's get you prepared for the trip.
-        {% endif %}
-      </div>
-    </div>
-  </div>
+<div class="cl-toast" id="cl-toast" role="status" aria-live="polite"></div>
 
-  <!-- Auto-checks -->
-  <div class="section-label">Smart checks (auto-filled from your trip data)</div>
-  <div class="checklist-section">
-    {% for item in auto_items %}
-    <div class="checklist-item">
-      <div class="item-icon {% if item.done %}icon-done{% else %}icon-todo{% endif %}">
-        {% if item.done %}✅{% else %}⬜{% endif %}
-      </div>
-      <div class="item-label">{{ item.label }}</div>
-      <span class="badge-auto">Auto</span>
-    </div>
-    {% endfor %}
-  </div>
-
-  <!-- Manual checklist -->
-  <div class="section-label">Manual checklist (tick when done)</div>
-  <form method="post">
-    {% csrf_token %}
-    <div class="checklist-section">
-      {% for item in manual_items %}
-      <div class="manual-item">
-        <input type="checkbox" name="{{ item.key }}" id="{{ item.key }}"
-               {% if item.done %}checked{% endif %}
-               onchange="updateRing()">
-        <label for="{{ item.key }}">{{ item.label }}</label>
-      </div>
-      {% endfor %}
-    </div>
-    <button type="submit" class="save-btn">
-      <i class="ti ti-device-floppy"></i> Save Checklist
-    </button>
-  </form>
-
-</div><!-- /wrap -->
-
-<script>
-  // Animate progress ring on load
-  const done    = {{ done }};
-  const total   = {{ total }};
-  const circ    = 188;
-  const ring    = document.getElementById('progressRing');
-  const label   = document.getElementById('ringLabel');
-
-  function setRing(d, t) {
-    const pct = t ? d / t : 0;
-    ring.style.strokeDashoffset = circ - (circ * pct);
-    label.textContent = d + '/' + t;
-  }
-
-  // Animate in
-  setTimeout(() => setRing(done, total), 100);
-
-  // Live update when checkboxes change
-  function updateRing() {
-    const autoCount   = {{ auto_items|length }};
-    const autoDone    = {{ done }} - document.querySelectorAll('.checklist-section input[type=checkbox]:checked').length;
-    // recount: auto done stays same, manual checked count changes
-    const manualDone  = document.querySelectorAll('input[type=checkbox]:checked').length;
-    const autoDoneVal = {{ auto_items|length }} - {{ auto_items|length }} + {% for item in auto_items %}{% if item.done %}1+{% else %}0+{% endif %}{% endfor %}0;
-    setRing(autoDoneVal + manualDone, total);
-  }
-
-  // Dark mode sync with home page preference
-  const saved = localStorage.getItem('theme') || 'light';
-  document.documentElement.setAttribute('data-theme', saved);
-</script>
+{{ state|json_script:"cl-initial" }}
+<script src="{% static 'js/pages/checklist.js' %}?v=a991989d" defer></script>
 {% endblock %}

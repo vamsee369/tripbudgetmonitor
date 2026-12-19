@@ -40,7 +40,7 @@ class NotificationScriptMiddleware:
         idx = body.rfind(b"</body>")
         if idx == -1:
             return response
-        tag = (f'<script src="{static("notifications.js")}?v=1" defer '
+        tag = (f'<script src="{static("notifications.js")}?v=2" defer '
                f'data-unread="{unread_count(request.user)}"></script>\n').encode()
         response.content = body[:idx] + tag + body[idx:]
         if response.has_header("Content-Length"):

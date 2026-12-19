@@ -11,14 +11,13 @@ function dayClass(code) {
   return '';
 }
 
+// dd/mm/yyyy (s is an ISO date, yyyy-mm-dd)
 function fmtDate(s) {
-  const d = new Date(s + 'T00:00:00');
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4);
 }
 
 function fmtDateShort(s) {
-  const d = new Date(s + 'T00:00:00');
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+  return s.slice(8, 10) + '/' + s.slice(5, 7);
 }
 
 if (WEATHER && WEATHER.length > 0) {

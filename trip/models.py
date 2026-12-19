@@ -334,6 +334,49 @@ class TripChecklist(models.Model):
         return f"Checklist — {self.user.username} / {self.trip.name}"
 
 
+class ChecklistItem(models.Model):
+    """One thing on a trip's shared checklist.
+
+    The trip owner writes the list; every person with access sees the same list
+    and confirms each item for themselves (see ChecklistConfirmation).
+    """
+    CATEGORY_CHOICES = [
+        ("docs", "Documents"),
+        ("booking", "Bookings"),
+        ("packing", "Packing"),
+        ("money", "Money"),
+        ("other", "Other"),
+    ]
+    trip = models.ForeignKey(Trip, on_delete=models.CASCADE, related_name="checklist_items")
+    title = models.CharField(max_length=120)
+    note = models.CharField(max_length=200, blank=True, default="")
+    category = models.CharField(max_length=10, choices=CATEGORY_CHOICES, default="other")
+    position = models.PositiveIntegerField(default=0)
+    created_by = models.ForeignKey(
+        User, null=True, blank=True, on_delete=models.SET_NULL, related_name="+"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["position", "id"]
+
+    def __str__(self):
+        return f"{self.trip.name} · {self.title}"
+
+
+class ChecklistConfirmation(models.Model):
+    """\"I have done / packed / booked this\" - one row per (item, person)."""
+    item = models.ForeignKey(ChecklistItem, on_delete=models.CASCADE, related_name="confirmations")
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name="checklist_confirmations")
+    confirmed_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        unique_together = ("item", "user")
+
+    def __str__(self):
+        return f"{self.user.username} ✓ {self.item.title}"
+
+
 class MemoryLink(models.Model):
     """A Google Drive (or any https) folder of photos/videos/etc. for one trip.
 

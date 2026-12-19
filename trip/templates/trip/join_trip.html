@@ -31,7 +31,7 @@
     <span class="hero-emoji">🎒</span>
     <div>
       <h1>You're invited to {{ trip.name }}</h1>
-      <p>{{ trip.destination }} · {{ trip.start_date|date:"d M" }} – {{ trip.end_date|date:"d M Y" }}<br>
+      <p>{{ trip.destination }} · {{ trip.start_date|date:"d/m/Y" }} – {{ trip.end_date|date:"d/m/Y" }}<br>
          from @{{ trip.created_by.username }} · {{ invite.get_permission_display|lower }}</p>
     </div>
   </div>

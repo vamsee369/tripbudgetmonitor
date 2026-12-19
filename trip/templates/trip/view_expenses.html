@@ -6,7 +6,7 @@
 
   
 
-  <link rel="stylesheet" href="{% static 'css/pages/view_expenses.css' %}?v=7ce2fbcd"/>
+  <link rel="stylesheet" href="{% static 'css/pages/view_expenses.css' %}?v=34a032b3"/>
 {% endblock %}
 {% block content %}
 <!-- Topbar -->
@@ -244,7 +244,7 @@
         {% endif %}
         <div class="expense-timestamp">
           <i class="ti ti-clock" style="font-size:.75rem;"></i>
-          {{ exp.expense_date|date:"d M Y" }} · logged {{ exp.created_at|date:"h:i A" }}
+          {{ exp.expense_date|date:"d/m/Y" }} · logged {{ exp.created_at|date:"h:i A" }}
         </div>
       </div>
     </div>
@@ -288,7 +288,7 @@
 <script>window.TBM_PAGE = Object.assign(window.TBM_PAGE || {}, {
   csrf: '{{ csrf_token }}'
 });</script>
-<script src="{% static 'js/pages/view_expenses.js' %}?v=5407e075"></script>
+<script src="{% static 'js/pages/view_expenses.js' %}?v=0723b7c1"></script>
 
 
 

@@ -108,8 +108,9 @@
     if (rtype)  addChip(`🧾 ${rtype}`,       () => { document.getElementById('f-rtype').value=''; applyFilters(); });
     if (min)    addChip(`₹ ≥ ${min}`,        () => { document.getElementById('f-min').value=''; applyFilters(); });
     if (max)    addChip(`₹ ≤ ${max}`,        () => { document.getElementById('f-max').value=''; applyFilters(); });
-    if (from)   addChip(`From ${from}`,       () => { document.getElementById('f-from').value=''; applyFilters(); });
-    if (to)     addChip(`To ${to}`,           () => { document.getElementById('f-to').value=''; applyFilters(); });
+    const dmy = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4);   // yyyy-mm-dd -> dd/mm/yyyy
+    if (from)   addChip(`From ${dmy(from)}`,  () => { clearDateField('f-from'); applyFilters(); });
+    if (to)     addChip(`To ${dmy(to)}`,      () => { clearDateField('f-to'); applyFilters(); });
     activePills.forEach(key => {
       addChip(key.charAt(0).toUpperCase()+key.slice(1), () => {
         activePills.delete(key);
@@ -133,11 +134,17 @@
       document.getElementById('f-to').value     || activePills.size > 0;
     document.getElementById('filter-btn').classList.toggle('has-active', !!anyActive);
   }
+  // The date boxes are dd/mm/yyyy pickers (see js/dates.js): clear through the picker so the visible box empties too.
+  function clearDateField(id) {
+    const el = document.getElementById(id);
+    if (el._flatpickr) el._flatpickr.clear(); else el.value = '';
+  }
   function resetAll() {
     document.getElementById('search-inp').value = '';
     document.getElementById('search-clear').classList.remove('show');
     ['f-member','f-cat','f-rtype'].forEach(id => document.getElementById(id).value='');
-    ['f-min','f-max','f-from','f-to'].forEach(id => document.getElementById(id).value='');
+    ['f-min','f-max'].forEach(id => document.getElementById(id).value='');
+    ['f-from','f-to'].forEach(clearDateField);
     activePills.clear();
     document.querySelectorAll('.qpill').forEach(p => p.classList.remove('on'));
     applyFilters();

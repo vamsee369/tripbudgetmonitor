@@ -2,7 +2,7 @@ from django.contrib import admin
 from django.utils.html import format_html
 from .models import (
     Trip, Expense, SplitBill, SplitEntry, SettlementPayment, TripCollaborator,
-    TripChecklist, MemoryLink, CategoryBudget, TripMember, TripInvite,
+    TripChecklist, ChecklistItem, ChecklistConfirmation, MemoryLink, CategoryBudget, TripMember, TripInvite,
 )
 
 
@@ -108,3 +108,17 @@ class TripInviteAdmin(admin.ModelAdmin):
     list_display = ('trip', 'permission', 'is_active', 'expires_at', 'created_by', 'created_at')
     list_filter = ('is_active', 'permission')
     readonly_fields = ('token', 'created_at')
+
+
+class ChecklistConfirmationInline(admin.TabularInline):
+    model = ChecklistConfirmation
+    extra = 0
+    readonly_fields = ('confirmed_at',)
+
+
+@admin.register(ChecklistItem)
+class ChecklistItemAdmin(admin.ModelAdmin):
+    list_display = ('title', 'trip', 'category', 'position', 'created_by', 'created_at')
+    list_filter = ('category', 'trip')
+    search_fields = ('title', 'trip__name')
+    inlines = [ChecklistConfirmationInline]

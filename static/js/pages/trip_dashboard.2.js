@@ -19,7 +19,7 @@
         cell.style.background = palette[idx];
       }
 
-      const d = day.date.slice(5);   // MM-DD
+      const d = day.date.slice(8, 10) + '/' + day.date.slice(5, 7);   // DD/MM
       cell.innerHTML = `<span class="tip">${d}<br>₹${day.amount.toFixed(0)}</span>`;
       grid.appendChild(cell);
     });

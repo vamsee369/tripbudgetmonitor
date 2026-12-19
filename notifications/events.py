@@ -86,7 +86,7 @@ def expense_added(expense, actor=None, synced=False):
     ).exclude(pk=expense.pk).exists()
     if duplicate and actor is not None:
         notify([actor], "duplicate_expense", "Possible duplicate expense",
-               f"“{expense.title}” for {inr(amount)} by {expense.paid_by} is already on {expense.expense_date:%d %b}. "
+               f"“{expense.title}” for {inr(amount)} by {expense.paid_by} is already on {expense.expense_date:%d/%m/%Y}. "
                f"Open the list to check you didn't add it twice.",
                trip=trip, url=_url("view_expenses", trip), include_actor=True,
                dedupe_key=f"dup:{expense.id}")
@@ -365,6 +365,13 @@ def cover_changed(trip, actor=None):
 
 
 # ═══ People & access ═════════════════════════════════════════════════════════
+
+@safe
+def checklist_item_added(trip, title, actor=None):
+    notify(trip_audience(trip), "checklist_item_added", f"New checklist item · {trip.name}",
+           f"{display_name(actor)} added “{title}”. Tap to confirm it when it's done.",
+           trip=trip, url=_url("trip_checklist", trip), actor=actor)
+
 
 @safe
 def access_set(trip, target, permission, previous=None, actor=None):

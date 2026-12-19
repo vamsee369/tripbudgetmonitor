@@ -197,6 +197,7 @@
     .filter-group label { font-size: .73rem; font-weight: 600; color: var(--muted); }
     .filter-group select,
     .filter-group input[type=date],
+    .filter-group input.flatpickr-input,
     .filter-group input[type=number] {
       padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 9px;
       font-size: .83rem; background: var(--white); color: var(--text);

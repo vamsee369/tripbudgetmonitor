@@ -21,7 +21,8 @@ from django.db import transaction
 
 from .models import (
     Trip, Expense, SplitBill, SplitEntry, SettlementPayment, TripCollaborator,
-    TripChecklist, MemoryLink, CategoryBudget, TripMember, TripInvite,
+    TripChecklist, ChecklistItem, ChecklistConfirmation, MemoryLink, CategoryBudget,
+    TripMember, TripInvite,
 )
 from . import members as members_svc
 from notifications import events as notif
@@ -104,10 +105,7 @@ def home(request):
         # Build checklist badge info: incomplete checklist before trip start
         for trip in recent_trips:
             if trip.start_date >= date.today():
-                checklist, _ = TripChecklist.objects.get_or_create(
-                    trip=trip, user=request.user
-                )
-                total, done = _checklist_progress(trip, checklist)
+                total, done = _checklist_progress(trip, request.user)
                 if done < total:
                     checklist_badges[trip.id] = {'total': total, 'done': done}
     return render(request, 'trip/home.html', {
@@ -1985,8 +1983,8 @@ def _heatmap_build(trip, year, month):
     total_spent = float(all_exp.aggregate(s=Sum('amount'))['s'] or 0)
 
     stats = {
-        'highest_day':      {'date': str(highest['day'])  if highest else '—', 'total': float(highest['total'])  if highest else 0},
-        'lowest_day':       {'date': str(lowest['day'])   if lowest  else '—', 'total': float(lowest['total'])   if lowest  else 0},
+        'highest_day':      {'date': highest['day'].strftime('%d/%m/%Y') if highest else '—', 'total': float(highest['total'])  if highest else 0},
+        'lowest_day':       {'date': lowest['day'].strftime('%d/%m/%Y')  if lowest  else '—', 'total': float(lowest['total'])   if lowest  else 0},
         'avg_daily':        avg_day,
         'expense_days':     len(spend_rows),
         'no_spend_days':    len(all_daily) - len(spend_rows),
@@ -2013,7 +2011,7 @@ def _heatmap_build(trip, year, month):
         pct = round(float(top_cat['s']) / total_spent * 100, 1) if total_spent else 0
         insights.append(f"🏷️ {top_cat['category']} is your top category — {pct}% of total spend.")
     if highest:
-        insights.append(f"🔥 Highest day: {highest['day'].strftime('%d %b')} with ₹{float(highest['total']):.0f}.")
+        insights.append(f"🔥 Highest day: {highest['day'].strftime('%d/%m/%Y')} with ₹{float(highest['total']):.0f}.")
     above = sum(1 for t in totals if t > avg_day)
     if above:
         insights.append(f"📈 You spent above your daily average on {above} day{'s' if above != 1 else ''}.")
@@ -2191,7 +2189,7 @@ def activity_feed(request, trip_id):
             "meta":    f"{exp.paid_by} paid ₹{exp.amount}",
             "sub":     exp.category,
             "time_ts": exp.created_at.timestamp(),
-            "time":    ist_dt.strftime("%d %b, %I:%M %p"),
+            "time":    ist_dt.strftime("%d/%m/%Y, %I:%M %p"),
             "amount":  float(exp.amount),
             "color":   "expense",
         })
@@ -2206,7 +2204,7 @@ def activity_feed(request, trip_id):
             "meta":    f"{split.paid_by} split ₹{split.total_amount} ({split.split_type})",
             "sub":     f"{split.entries.count()} people",
             "time_ts": split.created_at.timestamp(),
-            "time":    ist_dt.strftime("%d %b, %I:%M %p"),
+            "time":    ist_dt.strftime("%d/%m/%Y, %I:%M %p"),
             "amount":  float(split.total_amount),
             "color":   "split",
         })
@@ -2221,7 +2219,7 @@ def activity_feed(request, trip_id):
             "meta":    f"{pay.from_person} → {pay.to_person}: ₹{pay.amount}",
             "sub":     "Marked as paid",
             "time_ts": pay.created_at.timestamp(),
-            "time":    ist_dt.strftime("%d %b, %I:%M %p"),
+            "time":    ist_dt.strftime("%d/%m/%Y, %I:%M %p"),
             "amount":  float(pay.amount),
             "color":   "settlement",
         })
@@ -2252,73 +2250,267 @@ def custom_403(request, exception=None):
     return render(request, '403.html', status=403)
 
 
-# ── Pre-Trip Checklist ────────────────────────────────────────────────────────
+# ── Shared Trip Checklist ─────────────────────────────────────────────────────
+#
+# The trip owner writes one checklist for the whole trip (ChecklistItem). Every
+# person on the trip - owner, collaborators and linked travellers - sees the same
+# list and confirms each item for themselves (ChecklistConfirmation).
 
-MANUAL_CHECKLIST_ITEMS = [
-    ("id_docs",        "ID / Aadhaar / Passport ready"),
-    ("hotel_booked",   "Hotel / stay booked"),
-    ("transport",      "Transport tickets booked"),
-    ("emergency",      "Emergency contacts saved"),
-    ("cash",           "Cash withdrawn"),
-    ("chargers",       "Chargers & power bank packed"),
-    ("offline_maps",   "Downloaded offline maps"),
+CHECKLIST_MAX_ITEMS = 60
+CHECKLIST_CATEGORIES = dict(ChecklistItem.CATEGORY_CHOICES)
+
+# One-tap ideas the owner can add. Nothing is added automatically.
+CHECKLIST_SUGGESTIONS = [
+    ("ID / Aadhaar / Passport ready", "docs"),
+    ("Hotel / stay booked", "booking"),
+    ("Transport tickets booked", "booking"),
+    ("Emergency contacts saved", "other"),
+    ("Cash withdrawn", "money"),
+    ("Chargers & power bank packed", "packing"),
+    ("Downloaded offline maps", "other"),
+    ("Medicines packed", "packing"),
+    ("Travel insurance checked", "docs"),
+    ("UPI / cards working", "money"),
 ]
 
 
-def _checklist_progress(trip, checklist):
-    """Return (total_items, completed_items) for a trip checklist."""
-    # Auto-checks
-    auto = [
-        bool(trip.budget and trip.budget > 0),
-        bool(trip.get_participants()),
-        True,  # dates always set if trip exists
-        trip.expenses.exists(),
+def _auto_checks(trip):
+    """The four \"smart\" checks that are worked out from the trip itself."""
+    return [
+        {"label": "Budget set",           "done": bool(trip.budget and trip.budget > 0)},
+        {"label": "Participants added",   "done": bool(trip.get_participants())},
+        {"label": "Trip dates set",       "done": True},
+        {"label": "First expense logged", "done": trip.expenses.exists()},
     ]
-    manual_state = checklist.manual_items or {}
-    manual = [manual_state.get(key, False) for key, _ in MANUAL_CHECKLIST_ITEMS]
-    all_items = auto + manual
-    return len(all_items), sum(1 for x in all_items if x)
+
+
+def _checklist_progress(trip, user):
+    """(total, done) for one person: the smart checks + the shared items they confirmed."""
+    auto = _auto_checks(trip)
+    item_ids = list(trip.checklist_items.values_list("id", flat=True))
+    mine = ChecklistConfirmation.objects.filter(item_id__in=item_ids, user=user).count()
+    return len(auto) + len(item_ids), sum(1 for a in auto if a["done"]) + mine
+
+
+def _initials(name):
+    parts = [p for p in re.split(r"\s+", (name or "").strip()) if p]
+    if not parts:
+        return "?"
+    if len(parts) == 1:
+        return parts[0][:2].upper()
+    return (parts[0][0] + parts[-1][0]).upper()
+
+
+def _checklist_people(trip):
+    """[(user, label)] - owner first, then everyone else with access, by name."""
+    from notifications.services import trip_audience, display_name
+    linked = {m.user_id: m.name for m in trip.members.exclude(user__isnull=True)}
+    people = []
+    for u in trip_audience(trip):
+        people.append((u, linked.get(u.id) or display_name(u)))
+    people.sort(key=lambda p: (p[0].id != trip.created_by_id, p[1].casefold()))
+    return people
+
+
+def _checklist_state(trip, user):
+    people = _checklist_people(trip)
+    people_ids = [u.id for u, _ in people]
+    items = list(trip.checklist_items.all())
+    done_by = defaultdict(set)
+    for item_id, uid in ChecklistConfirmation.objects.filter(
+            item__in=items, user_id__in=people_ids).values_list("item_id", "user_id"):
+        done_by[item_id].add(uid)
+
+    total_items = len(items)
+    person_rows = []
+    for u, label in people:
+        done = sum(1 for it in items if u.id in done_by[it.id])
+        person_rows.append({
+            "id": u.id, "name": label, "initials": _initials(label),
+            "is_me": u.id == user.id, "is_owner": u.id == trip.created_by_id,
+            "done": done, "total": total_items,
+        })
+    names = {r["id"]: r for r in person_rows}
+
+    item_rows = []
+    for it in items:
+        who = done_by[it.id]
+        item_rows.append({
+            "id": it.id, "title": it.title, "note": it.note,
+            "category": it.category, "category_label": CHECKLIST_CATEGORIES.get(it.category, "Other"),
+            "mine": user.id in who,
+            "count": len(who), "people_total": len(people),
+            "confirmed": [names[i]["id"] for i in people_ids if i in who],
+            "pending": [i for i in people_ids if i not in who],
+        })
+
+    auto = _auto_checks(trip)
+    my_done = sum(1 for r in item_rows if r["mine"]) + sum(1 for a in auto if a["done"])
+    my_total = total_items + len(auto)
+    team_done = sum(r["count"] for r in item_rows)
+    team_total = total_items * len(people)
+    is_person = user.id in names
+    can_manage = is_trip_owner(trip, user)
+    return {
+        "trip": {"id": trip.id, "name": trip.name, "destination": trip.destination},
+        "items": item_rows,
+        "people": person_rows,
+        "auto": auto,
+        "me": {"done": my_done, "total": my_total,
+               "percent": int(my_done * 100 / my_total) if my_total else 0},
+        "team": {"done": team_done, "total": team_total,
+                 "percent": int(team_done * 100 / team_total) if team_total else 0},
+        "can_manage": can_manage,
+        "can_confirm": is_person,
+        "categories": [{"key": k, "label": v} for k, v in ChecklistItem.CATEGORY_CHOICES],
+        "suggestions": [{"title": t, "category": c} for t, c in CHECKLIST_SUGGESTIONS] if can_manage else [],
+    }
+
+
+def _checklist_body(request):
+    try:
+        data = json.loads(request.body or b"{}")
+        return data if isinstance(data, dict) else {}
+    except ValueError:
+        return {}
+
+
+def _checklist_trip(request, trip_id, manage=False):
+    trip = get_object_or_404(Trip, id=trip_id)
+    if not user_can_view(trip, request.user):
+        raise PermissionDenied
+    if manage and not is_trip_owner(trip, request.user):
+        raise PermissionDenied("Only the trip creator can change the checklist.")
+    return trip
+
+
+def _clean_item_fields(data):
+    """(title, note, category, error)"""
+    title = re.sub(r"\s+", " ", str(data.get("title") or "")).strip()
+    note = re.sub(r"\s+", " ", str(data.get("note") or "")).strip()
+    category = str(data.get("category") or "other")
+    if not title:
+        return None, None, None, "Type what needs to be done."
+    if len(title) > 120:
+        return None, None, None, "Keep the title under 120 characters."
+    if len(note) > 200:
+        return None, None, None, "Keep the note under 200 characters."
+    if category not in CHECKLIST_CATEGORIES:
+        category = "other"
+    return title, note, category, None
 
 
 @login_required
 def trip_checklist(request, trip_id):
-    trip = get_object_or_404(Trip, id=trip_id)
-    if not user_can_view(trip, request.user):
-        raise PermissionDenied
-
-    checklist, _ = TripChecklist.objects.get_or_create(trip=trip, user=request.user)
-
-    if request.method == "POST":
-        new_state = {}
-        for key, _ in MANUAL_CHECKLIST_ITEMS:
-            new_state[key] = request.POST.get(key) == "on"
-        checklist.manual_items = new_state
-        checklist.save()
-        return redirect("trip_checklist", trip_id=trip_id)
-
-    # Build item list for template
-    auto_items = [
-        {"label": "Budget set",            "done": bool(trip.budget and trip.budget > 0), "auto": True},
-        {"label": "Participants added",    "done": bool(trip.get_participants()),          "auto": True},
-        {"label": "Trip dates set",        "done": True,                                   "auto": True},
-        {"label": "First expense logged",  "done": trip.expenses.exists(),                 "auto": True},
-    ]
-    manual_state = checklist.manual_items or {}
-    manual_items = [
-        {"key": key, "label": label, "done": manual_state.get(key, False), "auto": False}
-        for key, label in MANUAL_CHECKLIST_ITEMS
-    ]
-    total, done = _checklist_progress(trip, checklist)
-    percent = int((done / total) * 100) if total else 0
-
+    trip = _checklist_trip(request, trip_id)
     return render(request, "trip/checklist.html", {
         "trip": trip,
-        "auto_items": auto_items,
-        "manual_items": manual_items,
-        "total": total,
-        "done": done,
-        "percent": percent,
+        "state": _checklist_state(trip, request.user),
     })
+
+
+@login_required
+def checklist_state(request, trip_id):
+    trip = _checklist_trip(request, trip_id)
+    return JsonResponse(_checklist_state(trip, request.user))
+
+
+@login_required
+def checklist_item_add(request, trip_id):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST only"}, status=405)
+    trip = _checklist_trip(request, trip_id, manage=True)
+    title, note, category, error = _clean_item_fields(_checklist_body(request))
+    if error:
+        return JsonResponse({"error": error}, status=400)
+    with transaction.atomic():
+        existing = list(trip.checklist_items.values_list("title", flat=True))
+        if len(existing) >= CHECKLIST_MAX_ITEMS:
+            return JsonResponse({"error": f"A checklist can hold {CHECKLIST_MAX_ITEMS} items."}, status=400)
+        if title.casefold() in {t.casefold() for t in existing}:
+            return JsonResponse({"error": "That item is already on the list."}, status=400)
+        last = trip.checklist_items.order_by("-position").values_list("position", flat=True).first()
+        ChecklistItem.objects.create(
+            trip=trip, title=title, note=note, category=category,
+            position=(last + 1) if last is not None else 0, created_by=request.user,
+        )
+    notif.checklist_item_added(trip, title, actor=request.user)
+    return JsonResponse(_checklist_state(trip, request.user))
+
+
+@login_required
+def checklist_item_edit(request, trip_id, item_id):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST only"}, status=405)
+    trip = _checklist_trip(request, trip_id, manage=True)
+    item = get_object_or_404(ChecklistItem, id=item_id, trip=trip)
+    title, note, category, error = _clean_item_fields(_checklist_body(request))
+    if error:
+        return JsonResponse({"error": error}, status=400)
+    clash = trip.checklist_items.exclude(id=item.id).filter(title__iexact=title).exists()
+    if clash:
+        return JsonResponse({"error": "That item is already on the list."}, status=400)
+    item.title, item.note, item.category = title, note, category
+    item.save(update_fields=["title", "note", "category"])
+    return JsonResponse(_checklist_state(trip, request.user))
+
+
+@login_required
+def checklist_item_delete(request, trip_id, item_id):
+    if request.method != "POST":
+        return JsonResponse({"error": "POST only"}, status=405)
+    trip = _checklist_trip(request, trip_id, manage=True)
+    get_object_or_404(ChecklistItem, id=item_id, trip=trip).delete()
+    return JsonResponse(_checklist_state(trip, request.user))
+
+
+@login_required
+def checklist_item_confirm(request, trip_id, item_id):
+    """Set (or clear) the signed-in person's own confirmation. Body: {\"done\": true|false}."""
+    if request.method != "POST":
+        return JsonResponse({"error": "POST only"}, status=405)
+    trip = _checklist_trip(request, trip_id)
+    item = get_object_or_404(ChecklistItem, id=item_id, trip=trip)
+    if request.user.id not in {u.id for u, _ in _checklist_people(trip)}:
+        return JsonResponse({"error": "Only people on this trip can confirm items."}, status=403)
+    data = _checklist_body(request)
+    done = bool(data["done"]) if "done" in data else \
+        not item.confirmations.filter(user=request.user).exists()
+    if done:
+        ChecklistConfirmation.objects.get_or_create(item=item, user=request.user)
+    else:
+        item.confirmations.filter(user=request.user).delete()
+    return JsonResponse(_checklist_state(trip, request.user))
+
+
+@login_required
+def checklist_nav(request):
+    """Feeds the checklist button in the top bar: the trips the person can open,
+    with how many items are still waiting on them. Trips that are still on or
+    coming up come first."""
+    today = timezone.localdate()
+    trips = list(visible_trips_for(request.user).order_by("-start_date")[:40])
+    rows = []
+    for t in trips:
+        total = t.checklist_items.count()
+        mine = ChecklistConfirmation.objects.filter(
+            item__trip=t, user=request.user).count() if total else 0
+        active = t.end_date >= today
+        rows.append({
+            "id": t.id, "name": t.name, "destination": t.destination,
+            "url": reverse("trip_checklist", args=[t.id]),
+            "total": total, "pending": max(total - mine, 0), "active": active,
+            # on/upcoming trips first (soonest first), then past trips (latest first)
+            "_sort": (0, t.start_date.toordinal()) if active else (1, -t.start_date.toordinal()),
+        })
+    rows.sort(key=lambda r: (r["_sort"][0], r["_sort"][1]))
+    for r in rows:
+        r.pop("_sort")
+    return JsonResponse({
+        "trips": rows[:12],
+        "pending_total": sum(r["pending"] for r in rows if r["active"]),
+    })
+
 
 # ── Feature 12: Location Map View ─────────────────────────────────────────────
 
@@ -2388,7 +2580,7 @@ def weather_history(request, trip_id):
                 fetch_error = (
                     f"Weather data for \"{trip.destination}\" is not yet available — "
                     "the archive has a ~5-day lag. Come back after "
-                    f"{archive_cutoff.strftime('%d %b %Y')} to fetch the full data."
+                    f"{archive_cutoff.strftime('%d/%m/%Y')} to fetch the full data."
                 )
             else:
                 fetch_error = (

@@ -108,9 +108,9 @@ function daysFrom(dateStr) {
   return Math.round((d - t) / 86400000);
 }
 
+// dd/mm/yyyy (ds is an ISO date, yyyy-mm-dd)
 function fmtDate(ds) {
-  const d = new Date(ds + 'T00:00:00');
-  return d.toLocaleDateString('en-IN', {day:'numeric', month:'short', year:'numeric'});
+  return ds.slice(8, 10) + '/' + ds.slice(5, 7) + '/' + ds.slice(0, 4);
 }
 
 // ═══════════════════════════════════════════════
@@ -228,7 +228,7 @@ document.getElementById('modal-close').onclick = () => overlay.classList.remove(
 overlay.addEventListener('click', e => { if (e.target === overlay) overlay.classList.remove('show'); });
 
 function openModal(day) {
-  const label = new Date(day.date + 'T00:00:00').toLocaleDateString('en-IN', {weekday:'long', day:'numeric', month:'long', year:'numeric'});
+  const label = new Date(day.date + 'T00:00:00').toLocaleDateString('en-IN', {weekday:'long'}) + ', ' + fmtDate(day.date);
   modalTtl.textContent = label;
 
   let html = '';

@@ -108,10 +108,10 @@
 
       <div class="body">
         <div class="info">
-          <div class="it"><i class="ti ti-calendar-event"></i><div><b>{{ t.start_date|date:"j M Y" }} – {{ t.end_date|date:"j M Y" }}</b><span>Dates</span></div></div>
+          <div class="it"><i class="ti ti-calendar-event"></i><div><b>{{ t.start_date|date:"d/m/Y" }} – {{ t.end_date|date:"d/m/Y" }}</b><span>Dates</span></div></div>
           <div class="it"><i class="ti ti-clock-hour-4"></i><div><b>{{ c.days }} day{{ c.days|pluralize }}</b><span>Duration</span></div></div>
           <div class="it"><i class="ti ti-users"></i><div><b>{{ c.participant_count }} traveller{{ c.participant_count|pluralize }}</b><span>Travel group</span></div></div>
-          <div class="it"><i class="ti ti-flag-check"></i><div><b>{{ t.end_date|date:"j M Y" }}</b><span>Ended on</span></div></div>
+          <div class="it"><i class="ti ti-flag-check"></i><div><b>{{ t.end_date|date:"d/m/Y" }}</b><span>Ended on</span></div></div>
         </div>
 
         <div class="fin">

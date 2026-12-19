@@ -364,7 +364,7 @@
         <div class="exp-title">{{ exp.title }}</div>
         <div class="exp-meta">
           <span class="meta-pill">{{ exp.category }}</span>
-          <span style="color:var(--muted-lt);font-size:.71rem;margin-left:4px;">{{ exp.paid_by }} · {{ exp.expense_date|date:"d M" }}</span>
+          <span style="color:var(--muted-lt);font-size:.71rem;margin-left:4px;">{{ exp.paid_by }} · {{ exp.expense_date|date:"d/m/Y" }}</span>
         </div>
       </div>
       <div class="exp-amount">₹{{ exp.amount }}</div>
@@ -420,7 +420,7 @@
 </div><!-- /page -->
 
 <!-- ── Hidden JSON data for JS ───────────────────────────────── -->
-{{ heatmap_data|json_script:"heatmap-data" }}<script src="{% static 'js/pages/trip_dashboard.2.js' %}?v=9b6da165"></script>
+{{ heatmap_data|json_script:"heatmap-data" }}<script src="{% static 'js/pages/trip_dashboard.2.js' %}?v=e5896d20"></script>
 
 
 

@@ -16,6 +16,7 @@
   var items = [];
   var panelOpen = false;
   var bell, badge, panel, list, toastBox;
+  var clBtn, clBadge, clPanel, clOpen = false, clTrips = [], clPendingAll = 0;
   var onNotifPage = document.body && document.body.hasAttribute("data-notif-page");
 
   // ── tiny helpers ──────────────────────────────────────────────────────────
@@ -37,7 +38,13 @@
     if (s < 3600) return Math.floor(s / 60) + " min ago";
     if (s < 86400) return Math.floor(s / 3600) + " h ago";
     if (s < 604800) return Math.floor(s / 86400) + " d ago";
-    return new Date(iso).toLocaleDateString();
+    return fmtDate(new Date(iso));
+  }
+
+  // dd/mm/yyyy, always (never the browser's own order)
+  function fmtDate(d) {
+    function p(n) { return (n < 10 ? "0" : "") + n; }
+    return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear();
   }
 
   function cookie(name) {
@@ -67,6 +74,18 @@
     ".tbm-bell.tbm-float{position:fixed;top:12px;right:12px;z-index:9000;box-shadow:0 4px 16px rgba(0,0,0,.14)}",
     ".tbm-badge{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#ef4444;color:#fff;font:700 .68rem/18px system-ui,sans-serif;text-align:center;box-shadow:0 0 0 2px var(--white,#fff)}",
     ".tbm-badge[hidden]{display:none}",
+    ".tbm-cl{margin-right:8px}",
+    ".tbm-cl .tbm-badge{background:#7c3aed}",
+    ".tbm-cl.tbm-here{background:#f5f3ff;border-color:#7c3aed;color:#7c3aed}",
+    ".tbm-cl.tbm-float{right:58px}",
+    ".tbm-cl svg{width:22px;height:22px}",
+    ".tbm-cl.tbm-bump{animation:tbm-bump .5s ease 1}",
+    "@keyframes tbm-bump{0%,100%{transform:scale(1)}40%{transform:scale(1.18)}}",
+    ".tbm-clrow{display:flex;gap:11px;align-items:center;padding:11px 16px;text-decoration:none;color:inherit;border-top:1px solid #f1f2f6}",
+    ".tbm-clrow:hover{background:#f8f9ff}",
+    ".tbm-clrow .tbm-chip{background:#f5f3ff;color:#7c3aed}",
+    ".tbm-pill{flex:none;border-radius:99px;font:700 .7rem system-ui,sans-serif;padding:3px 9px;background:#ede9fe;color:#6d28d9}",
+    ".tbm-pill.tbm-ok{background:#d1fae5;color:#047857}",
     ".tbm-ring{animation:tbm-ring .8s ease 1}",
     "@keyframes tbm-ring{0%,100%{transform:rotate(0)}15%{transform:rotate(14deg)}30%{transform:rotate(-12deg)}45%{transform:rotate(8deg)}60%{transform:rotate(-6deg)}}",
     ".tbm-panel{position:fixed;z-index:9500;width:min(380px,calc(100vw - 16px));max-height:min(540px,calc(100vh - 80px));display:none;flex-direction:column;border-radius:18px;background:#fff;color:#1f2937;border:1px solid #e5e7eb;box-shadow:0 18px 50px rgba(15,23,42,.22);overflow:hidden;font-family:'Segoe UI',system-ui,-apple-system,sans-serif}",
@@ -99,6 +118,12 @@
     "@keyframes tbm-in{from{opacity:0;transform:translateY(-10px)}to{opacity:1;transform:none}}",
     "html[data-theme='dark'] .tbm-bell{background:#1a1f30;border-color:#262c42;color:#c3c8da}",
     "html[data-theme='dark'] .tbm-badge{box-shadow:0 0 0 2px #1a1f30}",
+    "html[data-theme='dark'] .tbm-cl.tbm-here{background:#241b47;border-color:#b79cff;color:#b79cff}",
+    "html[data-theme='dark'] .tbm-clrow{border-top-color:#232940}",
+    "html[data-theme='dark'] .tbm-clrow:hover{background:#1a1f30}",
+    "html[data-theme='dark'] .tbm-clrow .tbm-chip{background:#241b47;color:#b79cff}",
+    "html[data-theme='dark'] .tbm-pill{background:#241b47;color:#d6c8ff}",
+    "html[data-theme='dark'] .tbm-pill.tbm-ok{background:#0e2a23;color:#8bebc2}",
     "html[data-theme='dark'] .tbm-panel{background:#131724;color:#e8eaf4;border-color:#262c42}",
     "html[data-theme='dark'] .tbm-item{border-top-color:#232940}",
     "html[data-theme='dark'] .tbm-item:hover{background:#1a1f30}",
@@ -137,6 +162,8 @@
       document.body.appendChild(bell);
     }
 
+    buildChecklistButton();
+
     panel = h("div", { class: "tbm-panel", role: "dialog", "aria-label": "Notifications" });
     list = h("div", { class: "tbm-list" });
     var head = h("div", { class: "tbm-ph" }, [
@@ -170,6 +197,7 @@
 
   function togglePanel() { panelOpen ? closePanel() : openPanel(); }
   function openPanel() {
+    if (clOpen) closeChecklist();
     panelOpen = true; place();
     panel.classList.add("tbm-open"); bell.setAttribute("aria-expanded", "true");
     renderCta(); renderList(); refresh(true);
@@ -204,6 +232,107 @@
       return;
     }
     items.forEach(function (n) { list.appendChild(itemEl(n)); });
+  }
+
+  // ── trip checklist button (sits right next to the bell) ───────────────────
+  // A name-badge with a tick: lanyard slot on top, a check, a name line.
+  var CL_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="2.8" width="15" height="18.4" rx="3.4"/><rect x="9.4" y="5" width="5.2" height="1.7" rx=".85" fill="currentColor" stroke="none"/><path d="M8.2 12.6l2.5 2.5 5-5.3"/><path d="M8.6 18h6.8" stroke-width="1.6"/></svg>';
+
+  function tripIdFromPath() {
+    var m = location.pathname.match(/^\/trip\/(\d+)\//);
+    return m ? parseInt(m[1], 10) : 0;
+  }
+
+  function buildChecklistButton() {
+    var here = /^\/trip\/\d+\/checklist\/?$/.test(location.pathname);
+    clBtn = h("button", { class: "tbm-bell tbm-cl" + (here ? " tbm-here" : ""), type: "button", "aria-label": "Trip checklist", "aria-haspopup": "dialog", "aria-expanded": "false", title: "Trip checklist", onclick: onChecklistClick });
+    clBtn.innerHTML = CL_SVG;                      // static markup, no user text
+    if (here) clBtn.setAttribute("aria-current", "page");
+    clBadge = h("span", { class: "tbm-badge", hidden: "" });
+    clBtn.appendChild(clBadge);
+
+    var parent = bell.parentNode;
+    if (bell.classList.contains("tbm-float")) {
+      clBtn.classList.add("tbm-float");
+      document.body.appendChild(clBtn);
+    } else {
+      if (bell.style.marginLeft === "auto") { clBtn.style.marginLeft = "auto"; bell.style.marginLeft = "0"; }
+      parent.insertBefore(clBtn, bell);
+    }
+
+    clPanel = h("div", { class: "tbm-panel", role: "dialog", "aria-label": "Trip checklists" });
+    document.body.appendChild(clPanel);
+    document.addEventListener("click", function (e) {
+      if (clOpen && !clPanel.contains(e.target) && !clBtn.contains(e.target)) closeChecklist();
+    });
+    document.addEventListener("keydown", function (e) { if (e.key === "Escape" && clOpen) { closeChecklist(); clBtn.focus(); } });
+    window.addEventListener("resize", function () { if (clOpen) placeChecklist(); });
+    window.addEventListener("tbm-checklist", function (e) {
+      if (e.detail && typeof e.detail.pending === "number") setChecklistBadge(e.detail.pending);
+    });
+    if (typeof window.__tbmChecklistPending === "number") setChecklistBadge(window.__tbmChecklistPending);
+    loadChecklistNav();
+  }
+
+  function setChecklistBadge(n) {
+    if (!clBadge) return;
+    if (n > 0) { clBadge.textContent = n > 99 ? "99+" : String(n); clBadge.hidden = false; }
+    else clBadge.hidden = true;
+  }
+
+  function loadChecklistNav() {
+    return api("/checklist/nav/").then(function (d) {
+      clTrips = d.trips || [];
+      var cur = tripIdFromPath();
+      var current = clTrips.filter(function (t) { return t.id === cur; })[0];
+      clPendingAll = d.pending_total || 0;
+      if (typeof window.__tbmChecklistPending === "number" && /\/checklist\/?$/.test(location.pathname)) return;   // the page knows best
+      setChecklistBadge(current ? current.pending : clPendingAll);
+    }).catch(function () { /* offline: no badge */ });
+  }
+
+  function onChecklistClick() {
+    var cur = tripIdFromPath();
+    if (cur) { if (!/\/checklist\/?$/.test(location.pathname)) location.href = "/trip/" + cur + "/checklist/"; return; }
+    if (clTrips.length === 1) { location.href = clTrips[0].url; return; }
+    clOpen ? closeChecklist() : openChecklist();
+  }
+
+  function placeChecklist() {
+    var r = clBtn.getBoundingClientRect();
+    clPanel.style.top = Math.min(r.bottom + 8, window.innerHeight - 160) + "px";
+    clPanel.style.right = Math.max(8, window.innerWidth - r.right) + "px";
+    clPanel.style.left = "auto";
+  }
+
+  function openChecklist() {
+    if (panelOpen) closePanel();
+    clOpen = true; placeChecklist();
+    clPanel.classList.add("tbm-open"); clBtn.setAttribute("aria-expanded", "true");
+    renderChecklistPanel();
+    loadChecklistNav().then(function () { if (clOpen) renderChecklistPanel(); });
+  }
+  function closeChecklist() { clOpen = false; clPanel.classList.remove("tbm-open"); clBtn.setAttribute("aria-expanded", "false"); }
+
+  function renderChecklistPanel() {
+    clPanel.textContent = "";
+    clPanel.appendChild(h("div", { class: "tbm-ph" }, [h("b", { text: "Trip checklist" })]));
+    var body = h("div", { class: "tbm-list" });
+    if (!clTrips.length) {
+      body.appendChild(h("div", { class: "tbm-empty" }, [h("span", { text: "🧳" }), document.createTextNode("Create a trip to start its checklist.")]));
+    } else {
+      clTrips.forEach(function (t) {
+        var pill = !t.total ? null
+          : t.pending ? h("span", { class: "tbm-pill", text: t.pending + " to do" })
+          : h("span", { class: "tbm-pill tbm-ok", text: "All done" });
+        body.appendChild(h("a", { class: "tbm-clrow", href: t.url }, [
+          h("div", { class: "tbm-chip", text: t.active ? "🧳" : "🏁", "aria-hidden": "true" }),
+          h("div", { class: "tbm-txt" }, [h("div", { class: "tbm-t", text: t.name }), h("div", { class: "tbm-w", text: t.destination })]),
+          pill
+        ]));
+      });
+    }
+    clPanel.appendChild(body);
   }
 
   // ── data ──────────────────────────────────────────────────────────────────

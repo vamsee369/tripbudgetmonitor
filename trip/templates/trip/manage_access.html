@@ -169,7 +169,7 @@
         <div class="member-top">
           <span class="invite-meta">
             {{ i.obj.get_permission_display }} ·
-            {% if i.obj.expires_at %}expires {{ i.obj.expires_at|date:"d M, h:i A" }}{% else %}no expiry{% endif %}
+            {% if i.obj.expires_at %}expires {{ i.obj.expires_at|date:"d/m/Y, h:i A" }}{% else %}no expiry{% endif %}
           </span>
           <span style="display:flex;gap:8px;">
             <button type="button" class="btn-sm ghost" onclick="copyInvite(this, '{{ i.url|escapejs }}')">Copy</button>

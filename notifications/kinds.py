@@ -18,7 +18,7 @@ CATEGORIES = {
     "memories": {"label": "Photos & memories", "icon": "📸",
                  "hint": "New photo / video links and cover photo changes."},
     "trip": {"label": "Trip updates", "icon": "✈️",
-             "hint": "Trip edited, countdown, daily brief, last day, birthdays on the trip."},
+             "hint": "Trip edited, new checklist items, countdown, daily brief, last day, birthdays on the trip."},
     "people": {"label": "People & access", "icon": "👥",
                "hint": "Someone joined, access granted / changed / removed, account linked."},
     "reminders": {"label": "Reminders & digests", "icon": "⏰",
@@ -59,6 +59,7 @@ KINDS = {
     "trip_ended":           ("trip", "🎒", "info"),
     "birthday":             ("trip", "🎂", "success"),
     "birthday_eve":         ("trip", "🎁", "info"),
+    "checklist_item_added": ("trip", "📋", "info"),
     "welcome":              ("trip", "👋", "success"),
     # people
     "access_granted":       ("people", "🔑", "success"),

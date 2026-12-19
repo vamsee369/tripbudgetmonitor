@@ -12,7 +12,8 @@
 
 // v16: pages now share base.html + external CSS/icon files (see PRECACHE_ASSETS).
 // v18: page CSS/JS moved out of the HTML into cached files (see PRECACHE_ASSETS).
-const CACHE_NAME = "tripbudget-v18";
+// v19: shared checklist, dd/mm/yyyy date picker (flatpickr), checklist button in notifications.js.
+const CACHE_NAME = "tripbudget-v19";
 
 // The offline queue/sync engine is shared with the page. If it can't be loaded
 // (e.g. very first install while offline) the SW still works, it just can't
@@ -25,6 +26,10 @@ try { importScripts("/static/offline-sync.js"); } catch (e) { /* optional */ }
 const PRECACHE_ASSETS = [
   "/static/css/tailwind.css?v=1",
   "/static/css/night.css?v=1",
+  "/static/css/dates.css?v=1",
+  "/static/vendor/flatpickr/flatpickr.min.css?v=4.6.13",
+  "/static/vendor/flatpickr/flatpickr.min.js?v=4.6.13",
+  "/static/js/dates.js?v=1",
   "/static/vendor/tabler/tabler-icons.subset.css?v=3.58.0",
   "/static/vendor/tabler/fonts/tabler-icons.subset.woff2?v=3.58.0",
   "/static/vendor/tabler/fonts/tabler-icons-filled.subset.woff2?v=3.58.0",
@@ -34,14 +39,14 @@ const PRECACHE_ASSETS = [
   "/static/css/pages/trip_dashboard.2.css?v=ddde2909",
   "/static/css/pages/trip_dashboard.css?v=f3740f22",
   "/static/css/pages/trip_list.css?v=e9e8cb7b",
-  "/static/css/pages/view_expenses.css?v=7ce2fbcd",
+  "/static/css/pages/view_expenses.css?v=34a032b3",
   "/static/js/pages/add_expense.2.js?v=994d5d40",
   "/static/js/pages/add_expense.js?v=8564d516",
   "/static/js/pages/home.js?v=1c2b1022",
-  "/static/js/pages/trip_dashboard.2.js?v=9b6da165",
+  "/static/js/pages/trip_dashboard.2.js?v=e5896d20",
   "/static/js/pages/trip_dashboard.js?v=e8642f55",
   "/static/js/pages/trip_list.js?v=24e464fa",
-  "/static/js/pages/view_expenses.js?v=5407e075",
+  "/static/js/pages/view_expenses.js?v=0723b7c1",
   "/static/js/shell.js?v=ef0f0159",
   // <page-assets:end>
   "/static/manifest.json",

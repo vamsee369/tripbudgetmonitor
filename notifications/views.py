@@ -60,7 +60,7 @@ def inbox(request):
     for n in page:
         day = timezone.localtime(n.created_at).date()
         label = ("Today" if day == today else "Yesterday" if (today - day).days == 1
-                 else day.strftime("%d %b %Y"))
+                 else day.strftime("%d/%m/%Y"))
         if current is None or current["label"] != label:
             current = {"label": label, "items": []}
             groups.append(current)

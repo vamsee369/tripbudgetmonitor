@@ -24,7 +24,7 @@
     <h2>{{ trip.name }}</h2>
     <div class="trip-meta">
       <span>📍 {{ trip.destination }}</span>
-      <span>📅 {{ trip.start_date|date:"d M Y" }} – {{ trip.end_date|date:"d M Y" }}</span>
+      <span>📅 {{ trip.start_date|date:"d/m/Y" }} – {{ trip.end_date|date:"d/m/Y" }}</span>
       <span>🏷️ {{ trip.status }}</span>
     </div>
   </div>
@@ -108,5 +108,5 @@
 <script>window.TBM_PAGE = Object.assign(window.TBM_PAGE || {}, {
   weather: {{ weather_json|safe }}
 });</script>
-<script src="{% static 'js/pages/weather_history.js' %}?v=ac615cdb"></script>
+<script src="{% static 'js/pages/weather_history.js' %}?v=ee34a36b"></script>
 {% endblock %}

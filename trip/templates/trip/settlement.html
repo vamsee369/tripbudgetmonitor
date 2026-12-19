@@ -74,7 +74,7 @@
     <div class="pend-row">
       <div>
         <div><strong>{{ pr.p.from_person }}</strong> → <strong>{{ pr.p.to_person }}</strong> · ₹{{ pr.p.amount }}</div>
-        <div class="pend-sub">Marked paid {{ pr.p.created_at|date:"d M, h:i A" }}{% if pr.p.marked_by %} by @{{ pr.p.marked_by.username }}{% endif %}{% if pr.p.utr %} · UTR <strong>{{ pr.p.utr }}</strong>{% endif %}</div>
+        <div class="pend-sub">Marked paid {{ pr.p.created_at|date:"d/m/Y, h:i A" }}{% if pr.p.marked_by %} by @{{ pr.p.marked_by.username }}{% endif %}{% if pr.p.utr %} · UTR <strong>{{ pr.p.utr }}</strong>{% endif %}</div>
       </div>
       <div class="pend-actions">
         {% if pr.can_resolve %}

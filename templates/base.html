@@ -38,6 +38,9 @@
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}?v=1"/>
   {# Shared dark theme ("Midnight Ink"). Loaded AFTER tailwind, wins over any per-page rules via html[data-theme]. #}
   <link rel="stylesheet" href="{% static 'css/night.css' %}?v=1"/>
+  {# Date boxes show dd/mm/yyyy through this picker (js/dates.js); the form still sends yyyy-mm-dd. #}
+  <link rel="stylesheet" href="{% static 'vendor/flatpickr/flatpickr.min.css' %}?v=4.6.13"/>
+  <link rel="stylesheet" href="{% static 'css/dates.css' %}?v=1"/>
   <style>
     /* ── Zoom lock ─────────────────────────────────────────────────────────
        pan-x/pan-y = scrolling only: no pinch-zoom, no double-tap zoom.
@@ -57,6 +60,8 @@
   <div id="tbm-progress-bar" style="width:0"
        class="tw-h-full tw-rounded-r-full tw-bg-gradient-to-r tw-from-indigo-500 tw-to-violet-600 tw-shadow-[0_0_8px_rgba(99,102,241,0.6)]"></div>
 </div>
+<script src="{% static 'vendor/flatpickr/flatpickr.min.js' %}?v=4.6.13" defer></script>
+<script src="{% static 'js/dates.js' %}?v=1" defer></script>
 <script src="{% static 'js/shell.js' %}?v=ef0f0159" defer></script>
 <script>
 /* Zoom lock for iOS (ignores user-scalable=no) + keep the browser bar colour in step with the theme. */

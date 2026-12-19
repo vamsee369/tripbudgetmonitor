@@ -53,11 +53,11 @@
       <div class="date-row">
         <div class="field-group">
           <label>Start Date</label>
-          <input type="date" name="start_date" value="{{ trip.start_date }}" required>
+          <input type="date" name="start_date" value="{{ trip.start_date|date:'Y-m-d' }}" required>
         </div>
         <div class="field-group">
           <label>End Date</label>
-          <input type="date" name="end_date" value="{{ trip.end_date }}" required>
+          <input type="date" name="end_date" value="{{ trip.end_date|date:'Y-m-d' }}" required>
         </div>
       </div>
 

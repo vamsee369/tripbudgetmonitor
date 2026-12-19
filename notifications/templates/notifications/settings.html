@@ -44,7 +44,7 @@
     {% for d in devices %}
       <div class="dev" data-id="{{ d.id }}">
         <i class="ti ti-device-mobile" style="font-size:1.3rem;color:var(--accent)"></i>
-        <div class="grow">{{ d.device_label }}<small>Added {{ d.created_at|date:"d M Y" }}{% if d.last_success_at %} · last delivered {{ d.last_success_at|timesince }} ago{% endif %}</small></div>
+        <div class="grow">{{ d.device_label }}<small>Added {{ d.created_at|date:"d/m/Y" }}{% if d.last_success_at %} · last delivered {{ d.last_success_at|timesince }} ago{% endif %}</small></div>
         <button class="btn danger rm-dev" type="button" data-id="{{ d.id }}">Remove</button>
       </div>
     {% endfor %}
@@ -87,7 +87,7 @@
     <h2>🔕 Mute a trip</h2>
     <p class="sub">Muted trips send you nothing at all, in app or push.</p>
     {% for t, muted in trips %}
-      <div class="row"><div class="grow">{{ t.name }}<small>{{ t.destination }} · {{ t.start_date|date:"d M Y" }}</small></div>
+      <div class="row"><div class="grow">{{ t.name }}<small>{{ t.destination }} · {{ t.start_date|date:"d/m/Y" }}</small></div>
         <label class="sw"><input type="checkbox" name="muted" value="{{ t.id }}" {% if muted %}checked{% endif %} aria-label="Mute {{ t.name }}"/><span></span></label></div>
     {% endfor %}
   </div>

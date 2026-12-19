@@ -59,7 +59,7 @@
     <p class="hint">These people say they've paid you. Check your UPI app or cash, then confirm.</p>
     {% for p in to_confirm %}
       <div class="line">
-        <div><div class="who">{{ p.from_person }} · ₹{{ p.amount }}</div><div class="meta">{{ p.created_at|date:"d M, h:i A" }}{% if p.utr %} · UTR <strong>{{ p.utr }}</strong>{% endif %}</div></div>
+        <div><div class="who">{{ p.from_person }} · ₹{{ p.amount }}</div><div class="meta">{{ p.created_at|date:"d/m/Y, h:i A" }}{% if p.utr %} · UTR <strong>{{ p.utr }}</strong>{% endif %}</div></div>
         <div style="display:flex;gap:6px;">
           <form method="POST" action="{% url 'settlement_pending_action' trip.id p.id %}">{% csrf_token %}<input type="hidden" name="action" value="confirm"><button class="btn-sm" type="submit">Got it</button></form>
           <form method="POST" action="{% url 'settlement_pending_action' trip.id p.id %}">{% csrf_token %}<input type="hidden" name="action" value="reject"><button class="btn-sm" style="background:var(--red-lt);color:#991b1b;" type="submit">Not received</button></form>
@@ -121,7 +121,7 @@
     <h2>🕓 Waiting for them to confirm</h2>
     {% for p in waiting_on %}
       <div class="line">
-        <div><div class="who">You → {{ p.to_person }}</div><div class="meta">Marked paid {{ p.created_at|date:"d M, h:i A" }}</div></div>
+        <div><div class="who">You → {{ p.to_person }}</div><div class="meta">Marked paid {{ p.created_at|date:"d/m/Y, h:i A" }}</div></div>
         <div style="font-weight:800;">₹{{ p.amount }}</div>
       </div>
     {% endfor %}
@@ -150,7 +150,7 @@
       <div class="line">
         <div>
           <div class="who">{{ s.title }}{% if s.i_paid %}<span class="tag">you paid</span>{% endif %}</div>
-          <div class="meta">Total ₹{{ s.total }} · paid by {{ s.paid_by }} · {{ s.when|date:"d M" }}</div>
+          <div class="meta">Total ₹{{ s.total }} · paid by {{ s.paid_by }} · {{ s.when|date:"d/m/Y" }}</div>
         </div>
         <div style="font-weight:800;">₹{{ s.share }}</div>
       </div>
@@ -166,7 +166,7 @@
       <div class="line">
         <div>
           <div class="who">{{ p.from_person }} → {{ p.to_person }}</div>
-          <div class="meta">{{ p.created_at|date:"d M Y, h:i A" }}</div>
+          <div class="meta">{{ p.created_at|date:"d/m/Y, h:i A" }}</div>
         </div>
         <div style="font-weight:800;">₹{{ p.amount }}</div>
       </div>

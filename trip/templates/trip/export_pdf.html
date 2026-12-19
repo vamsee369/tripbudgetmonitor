@@ -71,7 +71,7 @@
 <!-- Header -->
 <div class="header">
   <h1>{{ trip.name }}</h1>
-  <p>{{ trip.destination }} &nbsp;·&nbsp; {{ trip.start_date }} → {{ trip.end_date }} &nbsp;·&nbsp; Exported on {% now "d M Y" %}</p>
+  <p>{{ trip.destination }} &nbsp;·&nbsp; {{ trip.start_date }} → {{ trip.end_date }} &nbsp;·&nbsp; Exported on {% now "d/m/Y" %}</p>
 </div>
 
 <!-- Summary Stats -->
@@ -159,7 +159,7 @@
       <td><span class="cat-badge">{{ exp.category }}</span></td>
       <td>{{ exp.paid_by }}</td>
       <td>{{ exp.payment_mode }}</td>
-      <td style="white-space:nowrap;color:#6b7280">{{ exp.expense_date|date:"d M Y" }}</td>
+      <td style="white-space:nowrap;color:#6b7280">{{ exp.expense_date|date:"d/m/Y" }}</td>
       <td class="amount">₹{{ exp.amount }}</td>
     </tr>
     {% endfor %}

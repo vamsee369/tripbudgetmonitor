@@ -1,0 +1,30 @@
+/* Calendar picker for dd/mm/yyyy date boxes (see js/dates.js). Follows the app's light / night themes. */
+.flatpickr-calendar { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; border-radius: 16px; box-shadow: 0 18px 50px rgba(15,23,42,.22); border: 1px solid var(--border, #e5e7eb); width: 312px; z-index: 99999 !important; }
+.flatpickr-calendar.arrowTop:before, .flatpickr-calendar.arrowTop:after, .flatpickr-calendar.arrowBottom:before, .flatpickr-calendar.arrowBottom:after { display: none; }
+.flatpickr-months .flatpickr-month { height: 44px; }
+.flatpickr-current-month { font-size: 105%; padding-top: 8px; }
+.flatpickr-day { border-radius: 12px; height: 38px; line-height: 38px; max-width: 40px; }
+.flatpickr-day.today { border-color: var(--accent, #6366f1); }
+.flatpickr-day.today:hover { background: var(--accent-lt, #eef2ff); color: var(--accent, #6366f1); }
+.flatpickr-day.selected, .flatpickr-day.selected:hover, .flatpickr-day.startRange, .flatpickr-day.endRange { background: var(--accent, #6366f1); border-color: var(--accent, #6366f1); color: #fff; }
+span.flatpickr-weekday { color: var(--muted, #6b7280); font-weight: 700; font-size: 80%; }
+input.flatpickr-input[type="text"], .flatpickr-input + input { cursor: pointer; }
+
+html[data-theme="dark"] .flatpickr-calendar { background: var(--white, #131724); border-color: var(--border, #262c42); box-shadow: 0 18px 50px rgba(0,0,0,.55); }
+html[data-theme="dark"] .flatpickr-months .flatpickr-month,
+html[data-theme="dark"] .flatpickr-current-month .flatpickr-monthDropdown-months,
+html[data-theme="dark"] .flatpickr-current-month input.cur-year,
+html[data-theme="dark"] .flatpickr-weekdays,
+html[data-theme="dark"] span.flatpickr-weekday { background: transparent; color: var(--text, #e8eaf4); }
+html[data-theme="dark"] span.flatpickr-weekday { color: var(--muted, #8d94ac); }
+html[data-theme="dark"] .flatpickr-months .flatpickr-prev-month svg,
+html[data-theme="dark"] .flatpickr-months .flatpickr-next-month svg { fill: var(--text, #e8eaf4); }
+html[data-theme="dark"] .flatpickr-months .flatpickr-prev-month:hover svg,
+html[data-theme="dark"] .flatpickr-months .flatpickr-next-month:hover svg { fill: var(--accent, #8f9bff); }
+html[data-theme="dark"] .flatpickr-day { color: var(--text, #e8eaf4); }
+html[data-theme="dark"] .flatpickr-day:hover, html[data-theme="dark"] .flatpickr-day:focus { background: var(--raised, #222840); border-color: var(--raised, #222840); }
+html[data-theme="dark"] .flatpickr-day.prevMonthDay, html[data-theme="dark"] .flatpickr-day.nextMonthDay,
+html[data-theme="dark"] .flatpickr-day.flatpickr-disabled, html[data-theme="dark"] .flatpickr-day.flatpickr-disabled:hover { color: #4b5270; }
+html[data-theme="dark"] .flatpickr-day.selected, html[data-theme="dark"] .flatpickr-day.selected:hover { background: var(--accent, #8f9bff); border-color: var(--accent, #8f9bff); color: #0a0c13; }
+html[data-theme="dark"] .flatpickr-current-month .flatpickr-monthDropdown-months .flatpickr-monthDropdown-month { background: var(--white, #131724); }
+html[data-theme="dark"] .numInputWrapper:hover { background: transparent; }

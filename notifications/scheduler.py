@@ -145,14 +145,12 @@ def _birthdays(today, hour, now):
 def _checklists(today, hour, now):
     if hour < MORNING_HOUR:
         return 0
-    from trip.models import TripChecklist
     from trip.views import _checklist_progress
     n = 0
     for days in (7, 2):
         for trip in Trip.objects.filter(start_date=today + timedelta(days=days)):
             for user in trip_audience(trip):
-                checklist, _ = TripChecklist.objects.get_or_create(trip=trip, user=user)
-                total, done = _checklist_progress(trip, checklist)
+                total, done = _checklist_progress(trip, user)
                 if done >= total:
                     continue
                 n += _count([notify([user], "checklist_reminder", f"{trip.name} in {days} days — {total - done} to do",

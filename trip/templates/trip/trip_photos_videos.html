@@ -32,7 +32,7 @@
       <h1>{{ trip.destination }}</h1>
       <div class="tname"><i class="ti ti-bookmark"></i> {{ trip.name }}</div>
       <div class="chips">
-        <span class="chip"><i class="ti ti-calendar-event"></i> {{ trip.start_date|date:"j M Y" }} – {{ trip.end_date|date:"j M Y" }}</span>
+        <span class="chip"><i class="ti ti-calendar-event"></i> {{ trip.start_date|date:"d/m/Y" }} – {{ trip.end_date|date:"d/m/Y" }}</span>
         <span class="chip"><i class="ti ti-clock-hour-4"></i> {{ days }} day{{ days|pluralize }}</span>
         <span class="chip"><i class="ti ti-users"></i> {{ traveller_count }} traveller{{ traveller_count|pluralize }}</span>
       </div>
@@ -118,9 +118,9 @@
     </div>
     <div class="moments" id="moments">
       {% for m in moments %}
-        <button type="button" class="moment{% if forloop.counter > 9 %} extra{% endif %}" data-full="{{ m.full }}" data-title="{{ m.title }}" data-sub="{% if m.place %}{{ m.place }} · {% endif %}{{ m.date|date:'j M Y' }}">
+        <button type="button" class="moment{% if forloop.counter > 9 %} extra{% endif %}" data-full="{{ m.full }}" data-title="{{ m.title }}" data-sub="{% if m.place %}{{ m.place }} · {% endif %}{{ m.date|date:'d/m/Y' }}">
           <img src="{{ m.thumb }}" alt="{{ m.title }}" loading="lazy"/>
-          <span class="cap">{{ m.title }}<small>{% if m.place %}{{ m.place }}{% else %}{{ m.date|date:"j M Y" }}{% endif %}</small></span>
+          <span class="cap">{{ m.title }}<small>{% if m.place %}{{ m.place }}{% else %}{{ m.date|date:"d/m/Y" }}{% endif %}</small></span>
         </button>
       {% endfor %}
     </div>

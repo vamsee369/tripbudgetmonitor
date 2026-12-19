@@ -41,6 +41,12 @@ urlpatterns = [
     path('loading/', views.loading_view, name='loading'),
     path('offline/', views.offline_view, name='offline'),
     path('trip/<int:trip_id>/checklist/', views.trip_checklist, name='trip_checklist'),
+    path('trip/<int:trip_id>/checklist/state/', views.checklist_state, name='checklist_state'),
+    path('trip/<int:trip_id>/checklist/items/add/', views.checklist_item_add, name='checklist_item_add'),
+    path('trip/<int:trip_id>/checklist/items/<int:item_id>/edit/', views.checklist_item_edit, name='checklist_item_edit'),
+    path('trip/<int:trip_id>/checklist/items/<int:item_id>/delete/', views.checklist_item_delete, name='checklist_item_delete'),
+    path('trip/<int:trip_id>/checklist/items/<int:item_id>/confirm/', views.checklist_item_confirm, name='checklist_item_confirm'),
+    path('checklist/nav/', views.checklist_nav, name='checklist_nav'),
     path('trip/<int:trip_id>/sync-offline-expense/', views.sync_offline_expense, name='sync_offline_expense'),
     # Offline-first: connectivity/auth/CSRF probe + idempotent batch sync
     path('offline-sync/ping/', views.offline_sync_ping, name='offline_sync_ping'),
