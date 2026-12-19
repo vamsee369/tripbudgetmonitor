@@ -391,13 +391,13 @@ const WX = (function () {
     if (ro) { ro.disconnect(); ro = null; }
     if (io) { io.disconnect(); io = null; }
     if (visHandler) { document.removeEventListener('visibilitychange', visHandler); visHandler = null; }
-    if (pageHandler) { window.removeEventListener('pageshow', pageHandler); pageHandler = null; }
+    if (pageHandler) { window.removeEventListener('pageshow', pageHandler); window.removeEventListener('focus', pageHandler); pageHandler = null; }
     active = null;
   }
 
   function start(canvas, card, opts) {
     stop();
-    const g = canvas.getContext('2d');
+    let g = canvas.getContext('2d');
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const hour = opts.hour != null ? opts.hour : new Date().getHours() + new Date().getMinutes() / 60;
     const scene = sceneFor(opts.code, opts.isDay !== false, hour);
@@ -410,6 +410,18 @@ const WX = (function () {
     let clouds = [], stars = [], rain = [], snow = [], hail = [], fog = [], sparkles = [], splashes = [], shoot = null;
     const L = { next: rnd(1.2, 3), t: 0, on: false, bolt: null, x: 0 };
     const pos = skyPos(scene.isDay, hour);
+
+    // After the app sits in the background, Android Chrome can leave the canvas' GPU texture
+    // half-painted (white block / torn tiles). Resetting canvas.width does not fix that, but
+    // swapping in a brand-new <canvas> element forces a fresh texture.
+    function freshCanvas() {
+      const nc = document.createElement('canvas');
+      nc.id = canvas.id; nc.className = canvas.className;
+      nc.setAttribute('aria-hidden', 'true');
+      canvas.replaceWith(nc);
+      canvas = nc;
+      g = canvas.getContext('2d');
+    }
 
     function build() {
       const w = card.clientWidth, h = card.clientHeight;
@@ -683,11 +695,19 @@ const WX = (function () {
 
     // Coming back from the background (home button -> recent apps): the browser may have
     // dropped the canvas bitmap or resized the card, so rebuild the scene and restart cleanly.
+    let resumeTimer = 0;
     function resume() {
       if (document.hidden) return;
-      build();
-      L.on = false; L.t = 0; L.next = rnd(1.2, 3); shoot = null;
-      if (reduce) { if (S.W) draw(0, S.t); } else run();
+      clearTimeout(resumeTimer);
+      pause();
+      // let the browser finish restoring the page before touching the canvas
+      resumeTimer = setTimeout(() => {
+        if (document.hidden) return;
+        freshCanvas();
+        build();
+        L.on = false; L.t = 0; L.next = rnd(1.2, 3); shoot = null;
+        if (reduce) { if (S.W) draw(0, S.t); } else run();
+      }, 150);
     }
 
     if (reduce) {
@@ -702,8 +722,9 @@ const WX = (function () {
     }
     visHandler = function () { if (document.hidden) pause(); else resume(); };
     document.addEventListener('visibilitychange', visHandler);
-    pageHandler = function (e) { if (e.persisted) resume(); };   // restored from back/forward cache
+    pageHandler = function () { resume(); };   // bfcache restore, or app brought back from recent apps
     window.addEventListener('pageshow', pageHandler);
+    window.addEventListener('focus', pageHandler);
     if ('ResizeObserver' in window) {
       let rt = 0;
       ro = new ResizeObserver(() => {

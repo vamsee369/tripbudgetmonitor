@@ -450,6 +450,7 @@ body {
   border: 1px solid rgba(255,255,255,0.10);
   position: relative;
   overflow: hidden;
+  isolation: isolate;
   background: linear-gradient(135deg, #1a2a4a 0%, #0f3460 60%, #16213e 100%);
   box-shadow: 0 6px 28px rgba(0,0,0,0.3);
   display: none;
@@ -467,6 +468,7 @@ body {
   pointer-events: none;
   z-index: 0;
   border-radius: 20px;
+  background: transparent;
 }
 
 .weather-card > *:not(#weather-canvas) { position: relative; z-index: 1; }
@@ -489,10 +491,10 @@ body {
 .weather-loc  { font-size: .73rem; color: rgba(255,255,255,.5); margin-top: 5px; }
 .weather-right {
   display: flex; flex-direction: column; gap: 6px;
-  background: rgba(255,255,255,.10); border-radius: 12px;
+  /* no backdrop-filter here: blurring a live, animating canvas is what makes Android Chrome
+     tear the card (white block) after the app is resumed from recent apps */
+  background: rgba(255,255,255,.14); border-radius: 12px;
   padding: 10px 14px; min-width: 130px;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 .weather-detail { display: flex; justify-content: space-between; gap: 12px; font-size: .82rem; }
 .weather-detail span:first-child { color: rgba(255,255,255,.55); }
